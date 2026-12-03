@@ -1,5 +1,20 @@
 # TODO
 
+- **Z-spiral archive layout (backlog).** Prototype an optional arrangement in
+  the 3D floating view, inspired by [@netzzy's *Archival Study*](https://x.com/genmediaclub/status/2128566377468285225/video/1)
+  (FSA/OWI photographs, Library of Congress). Give each facet category an
+  angular wedge and use depth along the spiral for time. Keep undated items
+  distinct rather than placing them at an invented date. Show category labels
+  in the overview; open the existing item detail for caption, identifier and
+  source. Try a path along the spiral with the existing Tour controls, with
+  manual input taking over immediately. Keep the flat wall as the default for
+  comparison and preserve filters, selection and item identity across views.
+  - **Prototype check.** With a dated, faceted collection, follow one category
+    through time with pointer and keyboard, open an item and its source, then
+    zoom back out and find the same item again. Compare that journey against the
+    flat wall, including on a narrow viewport. Keep a static path for reduced
+    motion. No change to the collection schema.
+
 - **Live HTML design workbench (specified; not implemented).** Start with the
   two-application capability spike in [the spec](docs/LIVE_HTML_WORKBENCH.md),
   then local side-by-side previews and revision-bound agent feedback.
