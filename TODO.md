@@ -6,9 +6,13 @@
   angular wedge and use depth along the spiral for time. Keep undated items
   distinct rather than placing them at an invented date. Show category labels
   in the overview; open the existing item detail for caption, identifier and
-  source. Try a path along the spiral with the existing Tour controls, with
-  manual input taking over immediately. Keep the flat wall as the default for
-  comparison and preserve filters, selection and item identity across views.
+  source. Start with the floating view's existing item flight and Fit.
+  Keep the flat wall as the default for comparison and preserve filters,
+  selection and item identity across views. The current Tour is flat-only;
+  consider a separate 3D camera path only if the manual browse test works.
+  - **First fixture.** Use the bundled Psychodeli collection's three
+    `kaleido` categories. Start with calendar-date depth, not exact UTC order:
+    many of the fixture's capture timestamps have no timezone offset.
   - **Prototype check.** With a dated, faceted collection, follow one category
     through time with pointer and keyboard, open an item and its source, then
     zoom back out and find the same item again. Compare that journey against the
