@@ -794,7 +794,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}/;
 export const calendarDay = clip => { const m = DAY.exec(String(clip?.captured || '')); return m ? m[0] : null; };
 const dayNumber = day => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / 864e5;
 /**
- * Spiral: a tunnel into the past. Each value of one facet (`spiral.wedge`)
+ * Spiral: a tunnel into the past, after @netzzy's *Archival Study* (FSA/OWI
+ * photographs from the Library of Congress, laid out as a spiral receding in
+ * depth: https://x.com/genmediaclub/status/2128566377468285225/video/1).
+ * The idea of an archive read as a spiral in depth is theirs; the arms, the
+ * day rings and the stepping below are this project's. Each value of one facet (`spiral.wedge`)
  * is an arm, an angular wedge of the tunnel wall; each calendar day that has
  * items is a ring, the newest at the mouth (z = 0) and older rings behind.
  * The arms turn slowly with depth, so from the mouth they read as a pinwheel.
