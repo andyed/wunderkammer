@@ -806,7 +806,7 @@ const cases = [
   },
   {
     name: 'float Fit shrinks the space until wide labels fit', file: 'wall/float-view.mjs',
-    from: "        return Math.abs(nx) <= 0.98 && Math.abs(ny + oy) + hh <= half;", to: "        return Math.abs(nx + ox) + hw <= 0.98 && Math.abs(ny + oy) + hh <= half;",
+    from: "        return Math.abs(nx) <= 0.98 && inBand(ny + oy, hh);", to: "        return Math.abs(nx + ox) + hw <= 0.98 && inBand(ny + oy, hh);",
     test: 'tests/float-view.test.mjs', pattern: 'float phone layout',
   },
   {
@@ -1250,6 +1250,41 @@ const cases = [
     name: 'spiral: closing an item leaves the camera at the item', file: 'wall/wall.mjs',
     from: "if (state.mode === 'float' && state.float?.arrangement === 'spiral' && !hydrating) state.float.returnFromItem();", to: '',
     test: 'tests/float-view.test.mjs', pattern: 'spiral: closing an opened item',
+  },
+  {
+    name: 'spiral: a collection dated by year gets no rings', file: 'wall/float-space.mjs',
+    from: 'return units.find(u => clips.some(clip => u.ring(clip))) || null;', to: 'return clips.some(clip => units[0].ring(clip)) ? units[0] : null;',
+    test: 'tests/float-spiral.test.mjs', pattern: 'finest time the collection carries',
+  },
+  {
+    name: 'spiral dial: a place on the dial reads back to the wrong depth', file: 'wall/spiral-dial.mjs',
+    from: 'return -t * depth;', to: 'return -t * depth * 0.5;',
+    test: 'tests/spiral-dial.test.mjs', pattern: 'depth reads back',
+  },
+  {
+    name: 'spiral dial: a dimmed dot can be picked', file: 'wall/spiral-dial.mjs',
+    from: 'if (d <= bestD && allowed(i)) { best = i; bestD = d; }', to: 'if (d <= bestD) { best = i; bestD = d; }',
+    test: 'tests/spiral-dial.test.mjs', pattern: 'only an allowed one',
+  },
+  {
+    name: 'spiral dial: a dimmed item keeps its bright dot', file: 'wall/spiral-dial.mjs',
+    from: 'g.fillStyle = pass ? dotColour(m.colours[i]) : DIM;', to: 'g.fillStyle = dotColour(m.colours[i]);',
+    test: 'tests/float-view.test.mjs', pattern: 'spiral dial: a dimmed item',
+  },
+  {
+    name: 'spiral dial: a scrub is undone when the open item closes', file: 'wall/float-view.mjs',
+    from: 'if (!s) return;\n    this.tween = null; this.fitted = false; this.returnPose = null; this.cancelHover();', to: 'if (!s) return;\n    this.tween = null; this.fitted = false; this.cancelHover();',
+    test: 'tests/float-view.test.mjs', pattern: 'spiral dial: a drag travels',
+  },
+  {
+    name: 'spiral: Fit raises the mouth off the stage', file: 'wall/float-view.mjs',
+    from: 'const deep = !!this.layout.spiral && !only,', to: 'const deep = false,',
+    test: 'tests/float-view.test.mjs', pattern: 'spiral dial: shown only in the spiral',
+  },
+  {
+    name: 'spiral: the beacon marks a card that needs none', file: 'wall/float-view.mjs',
+    from: 'show = n.z > -1 && n.z < 1 && px < BEACON_BELOW &&', to: 'show = n.z > -1 && n.z < 1 &&',
+    test: 'tests/float-view.test.mjs', pattern: 'spiral dial: a dot rings its card',
   },
   // A floating card takes its image's shape (wall/float-space.mjs "contained"; the view's shapeLayout): MUTATION_FILTER='shape:'
   {

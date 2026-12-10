@@ -597,7 +597,7 @@ function viewNotes() {
       view = `${name}${lead || order ? ': ' : ''}${[lead, order && (lead ? `each ${order}` : order)].filter(Boolean).join('; ')}`;
     } else if (arrangement === 'spiral') {
       const wedge = state.float.layout?.spiral?.wedge;
-      view = `Spiral: ${wedge ? `one arm per ${state.facetLabels[wedge] || wedge} value; ` : ''}one ring per capture day, newest in front`; brief = 'Spiral: arms by category, depth by day'; name = 'Spiral';
+      view = `Spiral: ${wedge ? `one arm per ${state.facetLabels[wedge] || wedge} value; ` : ''}one ring per ${{ day: 'capture day', year: 'year', decade: 'decade' }[state.float.layout?.spiral?.unit] || 'date'}, newest in front`; brief = 'Spiral: arms by category, depth by time'; name = 'Spiral';
     } else if (arrangement === 'sphere') {
       const { facing, cap } = state.float.sphereOptions();
       const shape = facing === 'in' ? `facing in${cap ? `, open ${cap}°` : ''}` : cap ? `open ${cap}°` : '';

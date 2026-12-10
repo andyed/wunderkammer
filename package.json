@@ -14,7 +14,9 @@
     "perf": "node scripts/perf.mjs",
     "perf:check": "node scripts/perf.mjs --runs 3 --check --headed --chrome",
     "perf:scale": "node scripts/perf-scale.mjs",
-    "perf:compare": "node scripts/perf-compare.mjs"
+    "perf:compare": "node scripts/perf-compare.mjs",
+    "perf:layout": "node scripts/perf-layout.mjs",
+    "perf:retain": "node scripts/perf-retain.mjs"
   },
   "license": "MIT",
   "private": false,

@@ -9,7 +9,7 @@
  * script time, DOM nodes, heap) through CDP around each interaction, plus an
  * in-page requestAnimationFrame sampler for frame times.
  *
- *   node scripts/perf.mjs --url http://127.0.0.1:4175 [--headed] [--chrome]
+ *   node scripts/perf.mjs --url http://127.0.0.1:4175 [--headed] [--chrome] [--gpu]
  *        [--scenario boot|flat|interact|spatial|float|all] [--label before] [--out .local/perf]
  *        [--warm] [--runs 3] [--check] [--budgets perf-budgets.json] [--atlas-timeout 60000] [--profile]
  *
@@ -43,6 +43,7 @@ const LABEL = arg('--label', 'run');
 const OUT = arg('--out', '.local/perf');
 const HEADED = flag('--headed');
 const CHROME = flag('--chrome');
+const GPU = flag('--gpu');
 const VIEWPORT = { width: Number(arg('--width', 1440)), height: Number(arg('--height', 900)) };
 const DPR = Number(arg('--dpr', 2));
 const RUNS = Math.max(1, Number(arg('--runs', 1)));
@@ -416,6 +417,9 @@ async function runOnce(browser, runIndex) {
     }, { settle: 300 }));
     const fl = await waitFloat(page);
     fl.wallMs = Date.now() - tf0;
+    // Which GPU drew this: frame numbers from a software rasteriser mean something else.
+    fl.gpu = await page.evaluate(() => { const gl = window.__cwFloat.renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); });
+    console.log(`  float gpu: ${fl.gpu}`);
     console.log(`  float atlas: ${fl.far}/${fl.count} far, ${fl.near} near, ${fl.failed} failed in ${fl.ms}ms · atlas ${fl.atlasMB}MB · ${fl.calls} draw calls${fl.timedOut ? ' (timed out)' : ''}`);
     result.rows.push({ name: 'float atlas load', ...fl });
     // The space opens in Axes; the rows below were first measured in OKLab
@@ -460,6 +464,50 @@ async function runOnce(browser, runIndex) {
       const chipLabel = await chip.getAttribute('data-value');
       await floatRow(`float scope on (${chipLabel})`, async () => { await chip.click(); await waitFloat(page); }, { settle: 300 });
       await floatRow('float scope off', async () => { await chip.click(); await waitFloat(page); }, { settle: 300 });
+    }
+    // ---- float: the spiral and its dial -----------------------------------
+    // Arms by a facet, rings by time, and a flat map linked to the tunnel
+    // (wall/spiral-dial.mjs). Skipped on a build without the arrangement.
+    if (await page.locator('.float-arrange input[value=spiral]').count()) {
+      await page.keyboard.press('Home'); await waitFloat(page);
+      // A control for the spiral's idle row below: the same two seconds, here, in OKLab, after the
+      // same earlier rows. What shows in both belongs to the session so far, not to the spiral.
+      await floatRow('float idle 2s before the spiral', async () => { await page.waitForTimeout(2000); }, { settle: 0 });
+      await floatRow('float spiral arrange OKLab → Spiral', async () => {
+        await page.locator('.float-arrange input[value=spiral]').check(); await waitFloat(page);
+      }, { settle: 200 });
+      const shape = await page.evaluate(() => { const s = window.__cwFloat.layout?.spiral; return s ? { arms: s.arms.filter(a => a.count).length, rings: s.rings.length, unit: s.unit, shelf: s.shelf.length } : null; });
+      console.log(`  spiral: ${shape ? `${shape.arms} arms · ${shape.rings} rings by ${shape.unit} · ${shape.shelf} on the shelf` : 'no layout'}`);
+      result.rows.push({ name: 'float spiral shape', ...shape });
+      // An idle spiral must schedule nothing: the dial redraws only when the view does.
+      await floatRow('float spiral idle 2s', async () => { await page.waitForTimeout(2000); }, { settle: 0 });
+      if (shape?.rings > 1) {
+        await page.locator('.float-canvas').focus();
+        await floatRow('float spiral walk an arm (8 steps)', async () => {
+          await page.keyboard.press('ArrowUp'); await waitFloat(page);
+          for (let i = 0; i < 7; i++) { await page.keyboard.press('PageUp'); await waitFloat(page); }
+        }, { settle: 200 });
+        await floatRow('float spiral open and return', async () => {
+          await page.keyboard.press('Enter'); await waitFloat(page); await page.waitForTimeout(250);
+          await page.keyboard.press('Escape'); await waitFloat(page);
+        }, { settle: 300 });
+        const dial = await page.locator('.spiral-dial-canvas').boundingBox();
+        if (dial) {
+          const dx = dial.x + dial.width / 2, dy = dial.y + dial.height / 2, rim = dial.width / 2 - 8;
+          await floatRow('float spiral dial scrub (40 moves)', async () => {
+            await page.mouse.move(dx + rim * 0.95, dy); await page.mouse.down();
+            for (let i = 1; i <= 40; i++) { const a = i / 40 * Math.PI, r = rim * (0.95 - 0.7 * i / 40); await page.mouse.move(dx + r * Math.cos(a), dy - r * Math.sin(a)); await page.waitForTimeout(16); }
+            await page.mouse.up();
+          });
+          const dot = await page.evaluate(() => { const v = window.__cwFloat, s = v.layout.spiral, i = s.members[Math.floor(s.rings.length / 2)].flat()[0]; return v.dial.clientPoint(i); });
+          await floatRow('float spiral dial click (fly to a dot)', async () => { await page.mouse.click(dot[0], dot[1]); await waitFloat(page); }, { settle: 200 });
+          await floatRow('float spiral dial hover (40 moves)', async () => {
+            for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2; await page.mouse.move(dx + rim * 0.6 * Math.cos(a), dy - rim * 0.6 * Math.sin(a)); await page.waitForTimeout(16); }
+          });
+        }
+      }
+      await page.locator('.float-canvas').focus(); await page.keyboard.press('Home'); await waitFloat(page);
+      await page.locator('.float-arrange input[value=oklab]').check(); await waitFloat(page);
     }
     await page.click('#view-3d'); await page.waitForTimeout(300);
   }
@@ -562,7 +610,7 @@ function headline(row) {
   put('longestTaskMs', row.longestTaskMs); put('inpMs', row.inpMs); put('inputBlockMs', row.inputBlockMs);
   put('loafBlockingMs', row.app?.loaf?.blockingMs);
   put('readyMs', row.readyMs); put('imagesMs', row.images?.ms); put('fcpMs', row.paint?.['first-contentful-paint']);
-  put('renders', row.spatial?.renders); put('residentMs', row.reload?.ms ?? (row.name === 'spatial atlas load' ? row.ms : undefined));
+  put('renders', row.spatial?.renders); put('floatRenders', row.float?.renders); put('floatWorkP95', row.float?.workP95); put('floatWorkMax', row.float?.workMax); put('residentMs', row.reload?.ms ?? (row.name === 'spatial atlas load' ? row.ms : undefined));
   put('heapMB', row.heapMB); put('nodes', row.nodes); put('listeners', row.listeners);
   return out;
 }
@@ -618,7 +666,9 @@ async function check(summary) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: !HEADED, channel: CHROME ? 'chrome' : undefined });
+  // --gpu: headless Chrome on the machine's own GPU (ANGLE on Metal) instead of SwiftShader, so frame
+  // times mean something without a window opening over someone's work. Headless frames are capped at 60 Hz.
+  const browser = await chromium.launch({ headless: !HEADED, channel: CHROME ? 'chrome' : undefined, args: GPU && !HEADED ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
   const runs = [];
   try { for (let i = 0; i < RUNS; i++) runs.push(await runOnce(browser, i)); }
   finally { await browser.close(); }

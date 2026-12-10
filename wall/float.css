@@ -59,3 +59,17 @@
   /* Six arrangements share one row on a 390 px phone: 44 px targets, narrower padding. */
   .arrange-menu span { padding:11px 6px; }
 }
+
+/* The spiral's dial: the same spiral seen flat (wall/spiral-dial.mjs). Top left, clear of the toolbar and the detail pane. */
+.spiral-dial { position:absolute; top:12px; left:12px; z-index:1; width:196px; margin:0; }
+.spiral-dial[hidden] { display:none; }
+.spiral-dial-canvas { display:block; width:196px; height:196px; border-radius:50%; cursor:crosshair; touch-action:none; }
+.spiral-dial-caption { margin:6px 0 0; min-height:42px; padding:0 2px; color:#f3f3f7; background:#050510; font:500 16px/1.3 system-ui,sans-serif; overflow-wrap:anywhere; }
+.spiral-dial-caption:empty { background:none; }
+/* A bracket that finds a selected item too small to see. */
+.float-beacon { position:absolute; left:0; top:0; width:40px; height:40px; box-sizing:border-box; pointer-events:none; border:2px solid #f3f3f7; border-radius:50%; box-shadow:0 0 0 2px #050510, inset 0 0 0 2px #050510; }
+.float-beacon[hidden] { display:none; }
+@media (max-width:600px) {
+  .spiral-dial, .spiral-dial-canvas { width:132px; }
+  .spiral-dial-canvas { height:132px; }
+}

@@ -186,6 +186,73 @@
       "nodes": 2000,
       "heapMB": 10,
       "listeners": 500
+    },
+    "float spiral idle 2s": {
+      "floatWorkP95": 4,
+      "longestTaskMs": 50
+    },
+    "float spiral walk an arm": {
+      "framesP95": {
+        "max": 16.7,
+        "headedOnly": true
+      },
+      "framesOver33": {
+        "max": 0,
+        "headedOnly": true
+      },
+      "longestTaskMs": 50,
+      "floatWorkP95": 4
+    },
+    "float spiral open and return": {
+      "framesP95": {
+        "max": 16.7,
+        "headedOnly": true
+      },
+      "framesOver33": {
+        "max": 0,
+        "headedOnly": true
+      },
+      "floatWorkP95": 4
+    },
+    "float spiral dial scrub": {
+      "framesP95": {
+        "max": 16.7,
+        "headedOnly": true
+      },
+      "framesOver33": {
+        "max": 0,
+        "headedOnly": true
+      },
+      "longestTaskMs": 50,
+      "floatWorkP95": 4
+    },
+    "float spiral dial click": {
+      "framesP95": {
+        "max": 16.7,
+        "headedOnly": true
+      },
+      "framesOver33": {
+        "max": 0,
+        "headedOnly": true
+      },
+      "longestTaskMs": 50,
+      "floatWorkP95": 4
+    },
+    "float spiral dial hover": {
+      "longestTaskMs": 50,
+      "floatWorkP95": 4
+    },
+    "float spiral arrange OKLab →": {
+      "framesP95": {
+        "max": 16.7,
+        "headedOnly": true
+      },
+      "framesOver33": {
+        "max": 0,
+        "headedOnly": true
+      },
+      "longestTaskMs": 50,
+      "floatWorkP95": 4
     }
   }
 }

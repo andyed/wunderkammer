@@ -3,13 +3,13 @@
 // tests/float-view.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrange, spiralStep, calendarDay, isOrdered, ARRANGEMENTS, RADIUS, SPIRAL_MAX_ARMS } from '../wall/float-space.mjs';
+import { arrange, spiralStep, spiralTime, calendarDay, isOrdered, ARRANGEMENTS, RADIUS, SPIRAL_MAX_ARMS } from '../wall/float-space.mjs';
 
 const KINDS = ['print', 'slide', 'negative'];
 // 20 days, some shared, with a 40-day break in the middle; every seventh item has no date.
 const day = i => new Date(Date.UTC(2025, 0, 6) + (Math.floor(i / 5) + (i >= 50 ? 40 : 0)) * 864e5).toISOString().slice(0, 10);
-const clips = Array.from({ length: 100 }, (_, i) => ({ title: `Item ${i}`, ...(i % 7 === 6 ? {} : { captured: `${day(i)}T10:00:00` }), props: { kind: KINDS[i % 3], dims: '1600x900' } }));
-const layout = arrange(clips, 'spiral', { spiral: { wedge: 'kind' } }), s = layout.spiral;
+const clips = Array.from({ length: 100 }, (_, i) => ({ title: `Item ${i}`, ...(i % 7 === 6 ? {} : { captured: `${day(i)}T10:00:00` }), props: { medium: KINDS[i % 3], dims: '1600x900' } }));
+const layout = arrange(clips, 'spiral', { spiral: { wedge: 'medium' } }), s = layout.spiral;
 const at = i => [layout.positions[i * 3], layout.positions[i * 3 + 1], layout.positions[i * 3 + 2]];
 const dated = [...clips.keys()].filter(i => clips[i].captured);
 
@@ -25,7 +25,7 @@ test('Spiral places every item once: an arm per value, a ring per day, newest in
   for (let r = 1; r < s.rings.length; r++) assert.ok(s.rings[r].z < s.rings[r - 1].z, 'older rings stand further back');
   for (const i of dated) {
     const [x, y, z] = at(i), ring = s.rings[s.ringOf[i]];
-    assert.equal(ring.day, calendarDay(clips[i])); assert.equal(s.arms[s.armOf[i]].value, clips[i].props.kind);
+    assert.equal(ring.day, calendarDay(clips[i])); assert.equal(s.arms[s.armOf[i]].value, clips[i].props.medium);
     assert.ok(Math.abs(z - ring.z) < 1e-3 && Math.hypot(x, y) >= RADIUS - 1e-3, 'on its ring, on the tunnel wall');
   }
 });
@@ -74,7 +74,26 @@ test('Spiral steps: away and toward keep to the arm, left and right go around th
 
 test('Spiral with no usable facet is one arm, and a facet with too many values is refused as arms', () => {
   const one = arrange(clips, 'spiral'); assert.equal(one.spiral.arms.length, 1); assert.equal(one.spiral.arms[0].count, dated.length);
-  const many = clips.map((c, i) => ({ ...c, props: { ...c.props, kind: `k${i % (SPIRAL_MAX_ARMS + 1)}` } }));
-  assert.equal(arrange(many, 'spiral', { spiral: { wedge: 'kind' } }).spiral.arms.length, 1);
+  const many = clips.map((c, i) => ({ ...c, props: { ...c.props, medium: `k${i % (SPIRAL_MAX_ARMS + 1)}` } }));
+  assert.equal(arrange(many, 'spiral', { spiral: { wedge: 'medium' } }).spiral.arms.length, 1);
   const empty = arrange([], 'spiral'); assert.equal(empty.spiral.rings.length, 0);
+});
+
+test('Spiral takes the finest time the collection carries: days, else years, else decades', () => {
+  const album = (i, props) => ({ title: `Album ${i}`, props: { medium: KINDS[i % 3], ...props } });
+  // Years: one ring per year, a decade's name at its newest ring, a longer break a longer step.
+  const years = [1968, 1969, 1970, 1971, 1994, 1994, 2001].map((y, i) => album(i, { year: String(y), decade: `${Math.floor(y / 10)}0s` })).concat(album(7, { decade: '1980s' }));
+  let l = arrange(years, 'spiral', { spiral: { wedge: 'medium' } });
+  assert.equal(l.spiral.unit, 'year'); assert.deepEqual(l.spiral.rings.map(r => r.day), ['2001', '1994', '1971', '1970', '1969', '1968']);
+  assert.deepEqual([...l.spiral.shelf], [7], 'an item with only a coarser time goes to the shelf: a ring means one span');
+  assert.deepEqual(l.labels.filter(x => x.kind === 'tick').map(x => x.text), ['2000s', '1990s', '1970s', '1960s']);
+  const gaps = l.spiral.rings.slice(1).map((r, k) => l.spiral.rings[k].z - r.z); assert.ok(gaps[1] > gaps[2] * 1.5, 'the 23 years between 1971 and 1994');
+  // Decades alone.
+  l = arrange([album(0, { decade: '1990s' }), album(1, { decade: '1990' }), album(2, { decade: '1960s' }), album(3, {})], 'spiral');
+  assert.equal(l.spiral.unit, 'decade'); assert.deepEqual(l.spiral.rings.map(r => r.day), ['1990s', '1960s']); assert.equal(l.unplaced, 1);
+  // A capture day anywhere makes days the unit.
+  assert.equal(spiralTime([album(0, { year: '1994' }), { captured: '2025-01-06', props: {} }]).unit, 'day');
+  // No time at all: everything stands on the shelf, and nothing is invented.
+  l = arrange([album(0, {}), album(1, { year: 'unknown' })], 'spiral');
+  assert.equal(spiralTime([album(0, {})]), null); assert.equal(l.spiral.rings.length, 0); assert.equal(l.unplaced, 2); assert.equal(l.spiral.unit, null);
 });

@@ -767,3 +767,93 @@ test('spiral: PageUp and PageDown follow an arm through time, and the callout sa
     scene = await press('PageDown'); assert.equal(armOf[scene.selection], armOf[start]); assert.ok(ringOf[scene.selection] < ringOf[last], 'and forward again');
   } finally { await p.close(); }
 });
+
+// The spiral's dial (wall/spiral-dial.mjs): the same spiral seen flat, linked to the tunnel. Its geometry is in tests/spiral-dial.test.mjs.
+/** Settled, and the frame that draws it has run: the dial and the beacon are placed when the view renders. */
+const placed = async p => { await settled(p); await p.waitForFunction(() => { const v = window.__cwFloat; return !v.dirty && !v.frame; }, null, { timeout: 15000 }); };
+const dialPixel = (p, key) => p.evaluate(key => {
+  const v = window.__cwFloat, i = v.indexOf.get(key), d = v.dial, x = Math.round(d.points[i * 2] * d.ratio), y = Math.round(d.points[i * 2 + 1] * d.ratio);
+  return [...d.base.getContext('2d').getImageData(x, y, 1, 1).data].slice(0, 3);
+}, key);
+
+test('spiral dial: shown only in the spiral, one dot per item, and Fit keeps every arm label on the stage', async () => {
+  const p = await open('?view=float&arrange=spiral&rail=0'); try {
+    let { scene } = await debug(p);
+    assert.ok(scene.dial, 'the dial is up'); assert.equal(scene.dial.dots.length, scene.itemCount);
+    assert.equal(scene.dial.inside, false); assert.equal(scene.dial.cameraRadius, 1, 'from the overview, the camera is at the rim');
+    assert.equal(scene.dial.caption, '', 'and it says nothing until something is pointed at');
+    assert.match(await p.locator('.spiral-dial-canvas').getAttribute('aria-label'), new RegExp(`^Map of the spiral, seen flat: ${scene.itemCount} items in ${scene.spiral.arms.length} arms and ${scene.spiral.rings.length} rings`));
+    // The mouth is the near end of a deep layout: Fit must frame it, with its labels, above the toolbar.
+    const labels = await p.locator('.float-label-shelf').evaluateAll(nodes => nodes.map(n => ({ text: n.textContent, hidden: n.hidden, top: n.getBoundingClientRect().top })));
+    assert.equal(labels.length, scene.spiral.arms.length); assert.ok(labels.every(l => !l.hidden && l.top > 0), JSON.stringify(labels));
+    // The dial's box is taken: no label sits on it.
+    const dial = await p.locator('.spiral-dial').boundingBox();
+    for (const box of await p.locator('.float-label:not([hidden])').evaluateAll(nodes => nodes.map(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })))
+      assert.ok(box[2] < dial.x || box[0] > dial.x + dial.width || box[3] < dial.y || box[1] > dial.y + dial.height, 'a label on the dial');
+    await p.locator('.float-arrange input[value=axes]').check(); await placed(p);
+    assert.equal((await debug(p)).scene.dial, null); assert.equal(await p.locator('.spiral-dial').isHidden(), true);
+  } finally { await p.close(); }
+});
+
+test('spiral dial: a dot rings its card and names it, a click flies there, and the dial shows where the camera went', async () => {
+  const p = await open('?view=float&arrange=spiral&rail=0'); try {
+    let { scene } = await debug(p);
+    const { ringOf, rings, arms, armOf } = scene.spiral, keys = Object.keys(ringOf);
+    const key = keys.find(k => ringOf[k] === Math.floor(rings.length * 0.6)), [x, y] = scene.dial.dots[keys.indexOf(key)];
+    await p.mouse.move(x, y); await placed(p); ({ scene } = await debug(p));
+    assert.equal(scene.dial.hover, keys.indexOf(key), 'the dot under the pointer');
+    assert.equal(scene.dial.caption, `${clips[keys.indexOf(key)].title} — ${arms[armOf[key]]} · ${rings[ringOf[key]]}`);
+    assert.ok(scene.beacon, 'its card, far down the tunnel and small, gets the beacon');
+    assert.equal(scene.selection, null, 'pointing selects nothing');
+    await p.mouse.click(x, y); await placed(p); ({ scene } = await debug(p));
+    assert.equal(scene.selection, key); near(scene.state.target, scene.targets[key], 0.5, 'the camera looks at the item');
+    assert.equal(scene.dial.inside, true); assert.ok(scene.dial.cameraRadius < 1 && scene.dial.cameraRadius > 0.16, `${scene.dial.cameraRadius}`);
+    assert.equal(scene.dial.selected, keys.indexOf(key)); assert.equal(scene.beacon, null, 'up close the card needs no beacon');
+    // Out again: the item stays selected, and the beacon finds it in the overview.
+    await p.locator('.float-canvas').focus(); await p.keyboard.press('Home'); await placed(p); ({ scene } = await debug(p));
+    assert.equal(scene.selection, key);
+    // The beacon is for a card under 30 px tall: measure this one and hold the view to that rule, both ways.
+    const tall = await p.evaluate(key => { const v = window.__cwFloat, i = v.indexOf.get(key), c = v.centreOf(i, v.camera.position.clone());
+      return v.field.sizes[i * 2 + 1] / (2 * Math.tan(v.camera.fov * Math.PI / 360) * v.camera.position.distanceTo(c)) * v.height; }, key);
+    assert.equal(!!scene.beacon, tall < 30, `a card ${tall.toFixed(1)} px tall`);
+    // Far enough out, any card is that small.
+    for (let k = 0; k < 14; k++) await p.keyboard.press('-');
+    await placed(p); assert.ok((await debug(p)).scene.beacon, 'from afar the beacon marks the selected item');
+  } finally { await p.close(); }
+});
+
+test('spiral dial: a drag travels through time, and is the reader\'s own move', async () => {
+  const p = await open('?view=float&arrange=spiral&rail=0'); try {
+    const box = await p.locator('.spiral-dial-canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2, rim = box.width / 2 - 8;
+    // Open an item first, so there is a place to go back to; the scrub must cancel that.
+    const canvas = await p.locator('.float-canvas').boundingBox(); let { scene } = await debug(p);
+    const t = scene.pickTargets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+    await p.mouse.click(canvas.x + (t.x + 1) / 2 * canvas.width, canvas.y + (1 - t.y) / 2 * canvas.height); await placed(p);
+    ({ scene } = await debug(p)); assert.ok(scene.spiral.returning); const opened = scene.selection;
+    assert.deepEqual(scene.visited, [opened], 'the opened item joins the trail'); assert.equal(scene.dial.visited, 1);
+    await p.mouse.move(cx + rim * 0.9, cy); await p.mouse.down();
+    const depths = [];
+    for (const f of [0.8, 0.6, 0.4, 0.25]) { await p.mouse.move(cx + rim * f, cy); await placed(p); ({ scene } = await debug(p)); depths.push(scene.state.target[2]); assert.ok(Math.abs(scene.state.target[1]) < 1 && scene.state.target[0] > 0, 'it looks at the wall under the pointer, to the right'); }
+    await p.mouse.up(); await placed(p);
+    for (let k = 1; k < depths.length; k++) assert.ok(depths[k] < depths[k - 1], `toward the centre is further back in time: ${depths}`);
+    ({ scene } = await debug(p));
+    assert.equal(scene.state.fitted, false); assert.equal(scene.spiral.returning, false, 'the scrub is a move of the reader\'s own');
+    const stayed = scene.state.position;
+    await p.keyboard.press('Escape'); await placed(p); ({ scene } = await debug(p));
+    near(scene.state.position, stayed, 0.5, 'closing the item leaves the camera where the scrub put it');
+    assert.equal(scene.dial.cameraRadius < 0.5, true);
+  } finally { await p.close(); }
+});
+
+test('spiral dial: a dimmed item\'s dot dims with it, and cannot be picked from the dial', async () => {
+  const p = await open('?view=float&arrange=spiral&rail=0&facet.family=cool'); try {
+    const { scene, scopeKeys } = await debug(p), keys = Object.keys(scene.spiral.ringOf);
+    assert.equal(scopeKeys.length, coolCount);
+    const out = keys.find(k => !scopeKeys.includes(k) && scene.spiral.ringOf[k] >= 0), inn = scopeKeys.find(k => scene.spiral.ringOf[k] >= 0);
+    assert.deepEqual(await dialPixel(p, out), [0x3d, 0x47, 0x4a], 'an out-of-scope dot is the dim grey');
+    assert.notDeepEqual(await dialPixel(p, inn), [0x3d, 0x47, 0x4a]);
+    const [x, y] = scene.dial.dots[keys.indexOf(out)];
+    await p.mouse.move(x, y); await placed(p);
+    assert.notEqual((await debug(p)).scene.dial.hover, keys.indexOf(out), 'the pointer does not take a dimmed dot');
+  } finally { await p.close(); }
+});

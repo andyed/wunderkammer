@@ -15,17 +15,44 @@ document is unchanged.
   wedge for each subject category. Each
   value of one facet is an arm of the tunnel wall (the first facet, in facet
   order, that is not a time and has at most six single values), and each
-  capture day that has items is a ring, the newest at the mouth. The arms
-  turn with depth. A longer break between days is a longer step, by its
-  logarithm, so depth is the order of days and not a time scale. Items with
-  no date stand on a shelf under the mouth. Up, Down, PageUp and PageDown
+  day that has items is a ring, the newest at the mouth. A collection with
+  no capture days gets a ring per year, or per decade: the finest time any
+  item carries, one unit for the whole spiral. The arms turn with depth. A
+  longer break is a longer step, by its logarithm, so depth is the order of
+  rings and not a time scale. Items without that time stand on a shelf under
+  the mouth. Up, Down, PageUp and PageDown
   follow an arm through time; Right goes clockwise around a ring
   and Left anticlockwise. Opening an
   item remembers where the camera stood, and closing the item puts it back
   there with the item still selected; moving the camera by hand while the
-  item is open keeps the new place instead. Three mutations
-  (`MUTATION_FILTER='spiral:'`). [TODO.md](TODO.md) lists what the overview
-  and a narrow screen still lack.
+  item is open keeps the new place instead. [TODO.md](TODO.md) lists what a
+  narrow screen still lacks.
+- **The spiral's dial.** The tunnel cannot show every ring at once: seen
+  from its mouth, near rings cover far ones. So the spiral has a second view
+  of itself in the corner, drawn flat. Every item is a dot in its own
+  colour, at its own angle around the tunnel, with its ring as the radius:
+  the newest at the rim, the oldest toward the centre, and nothing covering
+  anything. The dial shows where the camera is in time, the selected item,
+  and the items opened so far, joined in order. A click on a dot flies to
+  that item. A drag travels through time, looking at the tunnel wall under
+  the pointer. Pointing at a dot rings its card in the tunnel and names it
+  under the dial; pointing at a card rings its dot. A dimmed item's dot dims
+  with it and cannot be picked.
+- **A beacon for a selected item too small to see.** When the selected or
+  pointed-at card is under 30 px tall on screen, a ring is drawn around its
+  place over everything else, so it can be found from the overview, behind
+  other cards included.
+- **Fit frames a deep arrangement's near end.** Fit centred the spiral and
+  then raised it above the toolbar, which moved its mouth, the nearest and
+  largest part, further than its middle: the top arm's label left the stage.
+  For the spiral, Fit now tests the raised camera itself.
+- **Performance tests for the spiral** (`docs/PERF.md`, "Spiral and its
+  dial"). `scripts/perf.mjs` gains seven spiral rows with budgets, a control
+  idle row, the GPU's name in every run, and `--gpu` for headless Chrome on
+  the machine's own GPU. `scripts/perf-layout.mjs` times every arrangement's
+  layout by collection size. `scripts/perf-retain.mjs` repeats a whole
+  spiral session and fails if the page holds more each round. Ten mutations
+  (`MUTATION_FILTER='spiral'`).
 
 ## 0.5.1 — 2026-11-15
 
