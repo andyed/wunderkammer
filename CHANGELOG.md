@@ -6,9 +6,11 @@ Live links gain `arrange=spiral`; a 0.5.1 wall refuses it. The collection
 document is unchanged.
 
 - **Spiral.** A new arrangement in the 3D view: a tunnel into the past,
-  inspired by [@netzzy's *Archival Study*](https://x.com/genmediaclub/status/2128566377468285225/video/1)
-  (FSA/OWI photographs, Library of Congress), which lays an archive out as a
-  spiral receding in depth. Each
+  inspired by *Archival Study* by @netzzy (Instagram), seen as
+  [reposted on X by generativemedia.club (@genmediaclub)](https://x.com/genmediaclub/status/2128566377468285225/video/1).
+  That piece moves the FSA/OWI photographs (Library of Congress, 1935–1944)
+  through several 3D arrangements, one a tunnel of concentric arcs with a
+  wedge for each subject category. Each
   value of one facet is an arm of the tunnel wall (the first facet, in facet
   order, that is not a time and has at most six single values), and each
   capture day that has items is a ring, the newest at the mouth. The arms
