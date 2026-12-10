@@ -6,7 +6,9 @@ Live links gain `arrange=spiral`; a 0.5.1 wall refuses it. The collection
 document is unchanged.
 
 - **Spiral.** A new arrangement in the 3D view: a tunnel into the past,
-  inspired by *Archival Study* by @netzzy (Instagram), seen as
+  inspired by [*Archival Study*](https://www.instagram.com/p/Dc8aszmsFDf/) by Evgeniy Afonin
+  ([@netzzy](https://www.instagram.com/netzzy/) on Instagram,
+  [afonin.media](https://afonin.media)), seen as
   [reposted on X by generativemedia.club (@genmediaclub)](https://x.com/genmediaclub/status/2128566377468285225/video/1).
   That piece moves the FSA/OWI photographs (Library of Congress, 1935–1944)
   through several 3D arrangements, one a tunnel of concentric arcs with a

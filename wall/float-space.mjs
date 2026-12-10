@@ -794,8 +794,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}/;
 export const calendarDay = clip => { const m = DAY.exec(String(clip?.captured || '')); return m ? m[0] : null; };
 const dayNumber = day => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / 864e5;
 /**
- * Spiral: a tunnel into the past, after *Archival Study* by @netzzy
- * (Instagram), seen as reposted on X by generativemedia.club (@genmediaclub):
+ * Spiral: a tunnel into the past, after *Archival Study* by Evgeniy Afonin
+ * (@netzzy on Instagram, afonin.media): https://www.instagram.com/p/Dc8aszmsFDf/
+ * Seen as reposted on X by generativemedia.club (@genmediaclub):
  * https://x.com/genmediaclub/status/2128566377468285225/video/1
  * That piece moves the FSA/OWI photographs (Library of Congress, 1935–1944)
  * through several 3D arrangements, one a tunnel of concentric arcs with a

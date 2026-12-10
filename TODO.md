@@ -1,7 +1,8 @@
 # TODO
 
 - **Spiral arrangement: the overview and narrow screens.** `arrange=spiral`
-  (see the changelog) follows *Archival Study* by @netzzy (Instagram; [reposted on X by
+  (see the changelog) follows [*Archival Study*](https://www.instagram.com/p/Dc8aszmsFDf/) by Evgeniy Afonin
+  (@netzzy on Instagram, afonin.media; [reposted on X by
   @genmediaclub](https://x.com/genmediaclub/status/2128566377468285225/video/1),
   FSA/OWI photographs, Library of Congress). Checked on the bundled
   Psychodeli collection (301 items, three `kaleido` arms, 45 day rings):
