@@ -1,23 +1,23 @@
 # TODO
 
-- **Z-spiral archive layout (backlog).** Prototype an optional arrangement in
-  the 3D floating view, inspired by [@netzzy's *Archival Study*](https://x.com/genmediaclub/status/2128566377468285225/video/1)
-  (FSA/OWI photographs, Library of Congress). Give each facet category an
-  angular wedge and use depth along the spiral for time. Keep undated items
-  distinct rather than placing them at an invented date. Show category labels
-  in the overview; open the existing item detail for caption, identifier and
-  source. Start with the floating view's existing item flight and Fit.
-  Keep the flat wall as the default for comparison and preserve filters,
-  selection and item identity across views. The current Tour is flat-only;
-  consider a separate 3D camera path only if the manual browse test works.
-  - **First fixture.** Use the bundled Psychodeli collection's three
-    `kaleido` categories. Start with calendar-date depth, not exact UTC order:
-    many of the fixture's capture timestamps have no timezone offset.
-  - **Prototype check.** With a dated, faceted collection, follow one category
-    through time with pointer and keyboard, open an item and its source, then
-    zoom back out and find the same item again. Compare that journey against the
-    flat wall, including on a narrow viewport. Keep a static path for reduced
-    motion. No change to the collection schema.
+- **Spiral arrangement: the overview and narrow screens.** `arrange=spiral`
+  (see the changelog) follows [@netzzy's *Archival Study*](https://x.com/genmediaclub/status/2128566377468285225/video/1)
+  (FSA/OWI photographs, Library of Congress). Checked on the bundled
+  Psychodeli collection (301 items, three `kaleido` arms, 45 day rings):
+  picking an item and closing it returns the camera exactly, from the
+  overview, from inside the tunnel and by keyboard. Still open:
+  - **The overview hides items and arms.** From the mouth, near rings cover
+    far ones: a click on an item's centre lands on that item for 136 of 301,
+    and 16 of the 45 rings are wholly covered. The arms overlap into one
+    pinwheel, so a category cannot be told apart by eye, and after Fit the
+    selected item is about 15 px tall with a ring too faint to find.
+  - **One arm label can go missing** in the desktop overview
+    ("kaleido · 94"); cause not looked into.
+  - **A narrow viewport is not usable.** At 390 px the facet rail stays open,
+    the stage is about 170 px wide and items are 6 px tall.
+  - **Not yet exercised:** the no-date shelf in a browser (unit-tested only),
+    the same journey on the flat wall for comparison, a wedge facet chosen by
+    the reader, and a 3D camera path for the Tour, which is flat-only.
 
 - **Live HTML design workbench (specified; not implemented).** Start with the
   two-application capability spike in [the spec](docs/LIVE_HTML_WORKBENCH.md),

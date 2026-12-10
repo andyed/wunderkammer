@@ -414,6 +414,7 @@ the arrow keys and jump are the ways in; free flight is for looking around.
 The ViewSpec gains `presentation.mode: 'float'` and
 `float: { version: 1, arrangement, axes?, front?, position, target, fitted, selection }`.
 `front` orders a cloud or a mountain (`arrange=cloud`, `arrange=mountain`; alone it implies the cloud; [SHOTS.md](SHOTS.md#the-cloud-phase-2c)): a dimension id, with a leading `-` for lowest first.
+`arrange=spiral` takes no further keys: the arms are the first facet, in facet order, that is not a time and has at most six single values; the rings are capture days. Opening an item there remembers the camera, and closing the item puts it back; that return is not part of a link.
 These are validated in `wall/view-schema.mjs`, which the snapshot endpoint
 shares.
 - **Axes state.** `axes` is `{ across?, up?, depth? }`: dimension ids, distinct, each a colour name or a facet key. Any slot left out takes the collection's default. The version stays 1, since links without `axes` mean what they always did.
