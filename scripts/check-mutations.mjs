@@ -1235,6 +1235,22 @@ const cases = [
     from: 'const CELL = 128, SHARP_CELL = 256, SHARP_LIMIT = 400;', to: 'const CELL = 128, SHARP_CELL = 256, SHARP_LIMIT = 0;',
     test: 'tests/aisle-integration.test.mjs', pattern: 'aisle uses canonical groups',
   },
+  // The spiral (wall/float-space.mjs "Spiral"; the view's return from an item): MUTATION_FILTER='spiral:'
+  {
+    name: 'spiral: an item with no date is given one', file: 'wall/float-space.mjs',
+    from: "return m ? m[0] : null; };", to: "return m ? m[0] : '1970-01-01'; };",
+    test: 'tests/float-spiral.test.mjs', pattern: 'no date stands on the shelf',
+  },
+  {
+    name: 'spiral: a step through time leaves the arm', file: 'wall/float-space.mjs',
+    from: 'const open = s.members[q][a].filter(allowed); if (!open.length) continue;', to: 'const open = s.members[q].flat().filter(allowed); if (!open.length) continue;',
+    test: 'tests/float-spiral.test.mjs', pattern: 'away and toward keep to the arm',
+  },
+  {
+    name: 'spiral: closing an item leaves the camera at the item', file: 'wall/wall.mjs',
+    from: "if (state.mode === 'float' && state.float?.arrangement === 'spiral' && !hydrating) state.float.returnFromItem();", to: '',
+    test: 'tests/float-view.test.mjs', pattern: 'spiral: closing an opened item',
+  },
   // A floating card takes its image's shape (wall/float-space.mjs "contained"; the view's shapeLayout): MUTATION_FILTER='shape:'
   {
     name: 'shape: a card of another shape keeps its box, and stretches its image', file: 'wall/float-space.mjs',

@@ -510,7 +510,7 @@ test('the 3D button opens the floating space in Axes; Stacks hands over to the s
     assert.deepEqual(s.scene.axes, { across: 'captured', up: 'lightness', depth: 'hue' }, 'the collection\'s time, then lightness and hue');
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     // The menu leads with the default and ends with the stacks.
-    assert.deepEqual(await p.locator('.float-arrange input').evaluateAll(inputs => inputs.map(i => i.value)), ['axes', 'oklab', 'oklch', 'hsl', 'sphere', 'mountain', 'az', 'stacks']);
+    assert.deepEqual(await p.locator('.float-arrange input').evaluateAll(inputs => inputs.map(i => i.value)), ['axes', 'oklab', 'oklch', 'hsl', 'sphere', 'mountain', 'spiral', 'az', 'stacks']);
     assert.equal(await p.locator('.float-arrange input:checked').inputValue(), 'axes');
 
     // Stacks hands over to the stacks renderer, which keeps the menu in a strip below it.
@@ -709,5 +709,61 @@ test('without 3D graphics the floating space offers the flat wall, which holds e
     await status.locator('.view-fallback').click();
     await p.waitForFunction(() => document.body.dataset.viewMode === 'flat');
     assert.equal(await p.locator('#canvas > .tile').count(), clips.length, 'the flat wall shows every item');
+  } finally { await p.close(); }
+});
+
+// The spiral (wall/float-space.mjs "Spiral"): the layout and its steps are in tests/float-spiral.test.mjs.
+test('spiral: closing an opened item puts the camera back where it left from, the item still selected', async () => {
+  const p = await open('?view=float&arrange=spiral&rail=0'); try {
+    const canvas = p.locator('.float-canvas'), detailOpen = () => p.evaluate(() => document.getElementById('detail').classList.contains('open'));
+    const clickItem = async () => {
+      const box = await canvas.boundingBox(), { scene } = await debug(p); assert.ok(scene.pickTargets.length, 'an item is in view');
+      const t = scene.pickTargets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+      await p.mouse.click(box.x + (t.x + 1) / 2 * box.width, box.y + (1 - t.y) / 2 * box.height); await settled(p);
+      return (await debug(p)).scene;
+    };
+    let { scene } = await debug(p);
+    assert.equal(scene.arrangement, 'spiral'); assert.equal(scene.spiral.wedge, 'family', 'the first facet with few single values');
+    assert.deepEqual(scene.spiral.arms, [...new Set(clips.map(c => c.props.family[0]))].sort());
+    assert.ok(scene.spiral.rings.length > 5 && scene.spiral.rings.every((d, i, all) => !i || d < all[i - 1]), 'a ring per day, the newest first');
+    // From Fit: open, close, and the overview is back as it was.
+    const fit = scene.state; assert.equal(fit.fitted, true);
+    scene = await clickItem(); const picked = scene.selection;
+    assert.ok(picked && await detailOpen(), 'the click opened an item'); assert.ok(scene.spiral.returning);
+    assert.ok(Math.hypot(...scene.state.position.map((v, i) => v - fit.position[i])) > 100, 'and the camera flew to it');
+    await p.keyboard.press('Escape'); await settled(p); ({ scene } = await debug(p));
+    assert.equal(await detailOpen(), false);
+    near(scene.state.position, fit.position, 0.5, 'the camera is back'); near(scene.state.target, fit.target, 0.5, 'looking where it looked');
+    assert.equal(scene.state.fitted, true); assert.equal(scene.selection, picked, 'the item stays selected, so its ring marks it');
+    // From a place of the reader's own inside the tunnel, opening a second item while the first is open keeps the first place.
+    await canvas.focus(); for (const key of ['w', 'w', 'w', 'e', 'Shift+ArrowLeft']) await p.keyboard.press(key);
+    await settled(p); const own = (await debug(p)).scene.state; assert.equal(own.fitted, false);
+    scene = await clickItem(); assert.ok(await detailOpen()); scene = await clickItem(); const second = scene.selection;
+    await p.keyboard.press('Escape'); await settled(p); ({ scene } = await debug(p));
+    near(scene.state.position, own.position, 0.5, 'back at the reader\'s own place'); near(scene.state.target, own.target, 0.5, 'looking where it looked');
+    assert.equal(scene.selection, second);
+    // A move of the reader's own while the item is open is kept: closing does not take it back.
+    scene = await clickItem(); assert.ok(scene.spiral.returning);
+    await canvas.focus(); await p.keyboard.press('w'); await settled(p); const moved = (await debug(p)).scene;
+    assert.equal(moved.spiral.returning, false);
+    await p.keyboard.press('Escape'); await settled(p); ({ scene } = await debug(p));
+    assert.equal(await detailOpen(), false); near(scene.state.position, moved.state.position, 0.5, 'the camera stays where the reader put it');
+  } finally { await p.close(); }
+});
+
+test('spiral: PageUp and PageDown follow an arm through time, and the callout says which arm and day', async () => {
+  const p = await open('?view=float&arrange=spiral&rail=0'); try {
+    await p.locator('.float-canvas').focus();
+    const press = async key => { await p.keyboard.press(key); await settled(p); return (await debug(p)).scene; };
+    let scene = await press('ArrowUp'); const start = scene.selection; assert.ok(start, 'the first arrow takes an item');
+    const { ringOf, armOf, arms, rings } = scene.spiral; let last = start, steps = 0;
+    for (let k = 0; k < 4; k++) {
+      scene = await press('PageUp'); if (scene.selection === last) break;
+      assert.equal(armOf[scene.selection], armOf[start], 'the same arm'); assert.ok(ringOf[scene.selection] > ringOf[last], 'an older ring');
+      assert.equal(scene.callout.where, `${arms[armOf[scene.selection]]} · ${rings[ringOf[scene.selection]]} · ring ${ringOf[scene.selection] + 1} of ${rings.length}`);
+      last = scene.selection; steps++;
+    }
+    assert.ok(steps >= 2, `${steps} steps back through time`);
+    scene = await press('PageDown'); assert.equal(armOf[scene.selection], armOf[start]); assert.ok(ringOf[scene.selection] < ringOf[last], 'and forward again');
   } finally { await p.close(); }
 });

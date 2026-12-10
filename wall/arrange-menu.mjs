@@ -12,7 +12,7 @@ import { ARRANGEMENT_LABELS } from './float-space.mjs';
 export const STACKS = 'stacks';
 /** Menu order: the default (Axes) first, the colour arrangements with the
  * sphere, the colour globe, after them, then the mountain, the stacks last. */
-export const MENU = Object.freeze(['axes', 'oklab', 'oklch', 'hsl', 'sphere', 'mountain', 'az', STACKS]);
+export const MENU = Object.freeze(['axes', 'oklab', 'oklch', 'hsl', 'sphere', 'mountain', 'spiral', 'az', STACKS]);
 const LABELS = { ...ARRANGEMENT_LABELS, [STACKS]: 'Stacks' };
 
 /**

@@ -31,8 +31,8 @@ export const WORLD = 2000;
 export const MAX_STRETCH = 4;
 /** Cylinder radius for OKLCH and HSL. */
 export const RADIUS = 700;
-export const ARRANGEMENTS = Object.freeze(['oklab', 'oklch', 'hsl', 'az', 'axes', 'cloud', 'sphere', 'mountain']);
-export const ARRANGEMENT_LABELS = Object.freeze({ oklab: 'OKLab', oklch: 'OKLCH', hsl: 'HSL', az: 'A–Z', axes: 'Axes', cloud: 'Cloud', sphere: 'Sphere', mountain: 'Mountain' });
+export const ARRANGEMENTS = Object.freeze(['oklab', 'oklch', 'hsl', 'az', 'axes', 'cloud', 'sphere', 'mountain', 'spiral']);
+export const ARRANGEMENT_LABELS = Object.freeze({ oklab: 'OKLab', oklch: 'OKLCH', hsl: 'HSL', az: 'A–Z', axes: 'Axes', cloud: 'Cloud', sphere: 'Sphere', mountain: 'Mountain', spiral: 'Spiral' });
 /** Arrangements that are an order and nothing else: `priority` (who is in
  * front) decides every place, so a change of scope or of `front=` moves items. */
 export const ORDERED = Object.freeze(['cloud', 'mountain']);
@@ -201,7 +201,7 @@ export function chromaStretch(labs) {
  *                turns every card to the camera
  * plus bounds, labels and guide geometry for the renderer.
  */
-export function arrange(clips, arrangement, { edge = tileEdge(clips.length), axes, labelFor, priority, sphere } = {}) {
+export function arrange(clips, arrangement, { edge = tileEdge(clips.length), axes, labelFor, priority, sphere, spiral } = {}) {
   if (!isArrangement(arrangement)) throw new Error(`Unknown arrangement: ${arrangement}`);
   const n = clips.length, positions = new Float32Array(n * 3), sizes = new Float32Array(n * 2);
   const labels = [], guides = [];
@@ -211,6 +211,7 @@ export function arrange(clips, arrangement, { edge = tileEdge(clips.length), axe
   if (arrangement === 'cloud') return arrangeCloud(clips, positions, sizes, edge, priority);
   if (arrangement === 'mountain') return arrangeMountain(clips, positions, sizes, edge, priority);
   if (arrangement === 'sphere') return arrangeSphere(clips, positions, sizes, edge, sphere);
+  if (arrangement === 'spiral') return arrangeSpiral(clips, positions, sizes, edge, spiral, labelFor);
   if (arrangement === 'az') {
     order = alphabetical(clips, positions, sizes, edge, labels);
   } else {
@@ -778,6 +779,115 @@ export function mountainStep(layout, from, direction, allowed = () => true) {
   for (let q = r + step; q >= 0 && q < m.rows.length; q += step) {
     const open = m.rows[q].filter(allowed); if (!open.length) continue;
     return open.reduce((a, b) => Math.abs(x(b) - x(from)) < Math.abs(x(a) - x(from)) ? b : a);
+  }
+  return -1;
+}
+
+/* ---------------------------------------------------------------- Spiral --- */
+
+/** Turns of twist from the newest ring to the oldest. */
+export const SPIRAL_TURNS = 0.75;
+/** At most this many arms; a facet with more values gets one arm. */
+export const SPIRAL_MAX_ARMS = 6;
+const DAY = /^\d{4}-\d{2}-\d{2}/;
+/** An item's calendar day, as written: no timezone arithmetic, since many capture stamps carry no offset. */
+export const calendarDay = clip => { const m = DAY.exec(String(clip?.captured || '')); return m ? m[0] : null; };
+const dayNumber = day => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / 864e5;
+/**
+ * Spiral: a tunnel into the past. Each value of one facet (`spiral.wedge`)
+ * is an arm, an angular wedge of the tunnel wall; each calendar day that has
+ * items is a ring, the newest at the mouth (z = 0) and older rings behind.
+ * The arms turn slowly with depth, so from the mouth they read as a pinwheel.
+ * A longer break between days is a longer step, by its logarithm: depth is the
+ * order of days with breaks marked, not a linear time scale.
+ * Items with no day stand on a shelf under the mouth, never at an invented date.
+ *
+ * `spiral.rings` (front first) hold { day, z, turn }; `ringOf` and `armOf`
+ * an item's ring and arm (−1 on the shelf); `members[ring][arm]` the items
+ * there in angular order; `spiralStep` walks them.
+ */
+function arrangeSpiral(clips, positions, sizes, edge, options = {}, labelFor) {
+  const n = clips.length, wedge = options?.wedge || null, radius = RADIUS;
+  const valueOf = clip => { const v = wedge ? clip?.props?.[wedge] : null; return Array.isArray(v) ? (v.length === 1 ? String(v[0]) : null) : v == null || v === '' ? null : String(v); };
+  let values = [...new Set(clips.map(valueOf).filter(v => v != null))].sort();
+  if (!values.length || values.length > SPIRAL_MAX_ARMS) values = [];
+  const none = values.length ? clips.some(c => valueOf(c) == null) : true;
+  const arms = values.map(value => ({ value, count: 0 })); if (none) arms.push({ value: null, count: 0 });
+  const armIndex = new Map(values.map((v, a) => [v, a])), A = arms.length;
+  const days = [...new Set(clips.map(calendarDay).filter(Boolean))].sort().reverse();
+  const step = edge * 0.55, rings = [];
+  let z = 0;
+  days.forEach((day, j) => {
+    if (j) z -= step * (1 + Math.min(2, Math.log2(Math.max(1, dayNumber(days[j - 1]) - dayNumber(day))) / 2));
+    rings.push({ day, z, turn: 0 });
+  });
+  const depth = Math.max(1, -z);
+  for (const ring of rings) ring.turn = SPIRAL_TURNS * 2 * Math.PI * (-ring.z / depth);
+  const ringIndex = new Map(days.map((d, j) => [d, j])), ringOf = new Int32Array(n).fill(-1), armOf = new Int32Array(n).fill(-1);
+  const members = rings.map(() => arms.map(() => [])), shelf = [];
+  for (let i = 0; i < n; i++) {
+    const day = calendarDay(clips[i]); if (!day) { shelf.push(i); continue; }
+    const a = armIndex.get(valueOf(clips[i])) ?? A - 1, r = ringIndex.get(day);
+    ringOf[i] = r; armOf[i] = a; arms[a].count++; members[r][a].push(i);
+  }
+  // Arm a's centre at the mouth: the first arm at the top, the rest clockwise.
+  const span = 2 * Math.PI / A, width = span * (A > 1 ? 0.8 : 0.92), pitch = edge * 1.1, centre = (a, turn) => Math.PI / 2 - a * span + turn;
+  const cols = Math.max(1, Math.floor(radius * width / pitch)), order = [];
+  rings.forEach((ring, r) => arms.forEach((arm, a) => {
+    const list = members[r][a];
+    list.forEach((i, m) => {
+      const layer = Math.floor(m / cols), inLayer = Math.min(cols, list.length - layer * cols), col = m % cols;
+      const rr = radius + layer * edge * 1.05, t = centre(a, ring.turn) - (col - (inLayer - 1) / 2) * (pitch / rr);
+      positions[i * 3] = rr * Math.cos(t); positions[i * 3 + 1] = rr * Math.sin(t); positions[i * 3 + 2] = ring.z;
+      order.push(i);
+    });
+  }));
+  const labels = [], guides = [], name = (typeof labelFor === 'function' && wedge && labelFor(wedge)) || wedge;
+  const at = (rr, t, zz) => [rr * Math.cos(t), rr * Math.sin(t), zz];
+  arms.forEach((arm, a) => {
+    if (!arm.count && arm.value == null) return;
+    labels.push({ text: `${arm.value ?? (wedge ? `no ${name}` : 'all items')} · ${arm.count}`, kind: 'shelf', point: at(radius + edge * 2.2, centre(a, 0), edge) });
+    // A spine under each arm, ring to ring, so an arm can be followed with the eye.
+    for (let r = 1; r < rings.length; r++) guides.push([at(radius - edge * 0.75, centre(a, rings[r - 1].turn), rings[r - 1].z), at(radius - edge * 0.75, centre(a, rings[r].turn), rings[r].z)]);
+  });
+  // A month's name at its newest ring, in the gap before the first arm.
+  let month = '';
+  rings.forEach(ring => {
+    const key = ring.day.slice(0, 7); if (key === month) return; month = key;
+    labels.push({ text: `${MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`, kind: 'tick', point: at(radius + edge * 0.4, centre(0, ring.turn) + span / 2, ring.z) });
+  });
+  if (shelf.length) {
+    const across = Math.max(1, Math.min(shelf.length, Math.floor(radius * 2 / pitch))), top = -(radius + edge * 3);
+    shelf.forEach((i, m) => { positions[i * 3] = (m % across - (across - 1) / 2) * pitch; positions[i * 3 + 1] = top - Math.floor(m / across) * pitch; positions[i * 3 + 2] = edge; order.push(i); });
+    labels.push({ text: `No date · ${shelf.length}`, kind: 'shelf', point: [-(across / 2 + 0.8) * pitch, top, edge] });
+  }
+  return { arrangement: 'spiral', edge, stretch: 1, positions, exact: positions.slice(), sizes, order, labels, guides, unplaced: shelf.length,
+    declumped: { moved: 0, maxShift: 0, meanShift: 0 },
+    spiral: { wedge, arms, rings, ringOf, armOf, members, radius, step, shelf }, bounds: boundsOf(positions, sizes, n) };
+}
+/**
+ * One step on the spiral from item `from`: 'away' to the same arm's next
+ * older ring and 'toward' to its next newer one, landing nearest across the
+ * arm; 'right' clockwise around the ring as seen from the mouth and 'left'
+ * anticlockwise, crossing into the next arm and wrapping. Only items `allowed(i)` passes. -1 at an edge.
+ */
+export function spiralStep(layout, from, direction, allowed = () => true) {
+  const s = layout?.spiral; if (!s || !(from >= 0 && from < s.ringOf.length) || s.ringOf[from] < 0) return -1;
+  const p = layout.positions, r = s.ringOf[from], a = s.armOf[from], angle = i => Math.atan2(p[i * 3 + 1], p[i * 3]);
+  const wrap = t => Math.atan2(Math.sin(t), Math.cos(t));
+  if (direction === 'left' || direction === 'right') {
+    const ring = s.members[r].flat().filter(i => i !== from && allowed(i)); if (!ring.length) return -1;
+    // Seen from the mouth, right is clockwise all the way round: a ring has no end to stop at,
+    // and a rule that followed the screen would turn back at its sides.
+    const sign = direction === 'right' ? -1 : 1, t0 = angle(from);
+    const ahead = i => { const d = wrap(angle(i) - t0) * sign; return d > 1e-6 ? d : d + 2 * Math.PI; };
+    return ring.reduce((best, i) => ahead(i) < ahead(best) ? i : best);
+  }
+  const dir = direction === 'away' ? 1 : direction === 'toward' ? -1 : 0; if (!dir) return -1;
+  const offset = (i, ring) => wrap(angle(i) - s.rings[ring].turn), mine = offset(from, r);
+  for (let q = r + dir; q >= 0 && q < s.rings.length; q += dir) {
+    const open = s.members[q][a].filter(allowed); if (!open.length) continue;
+    return open.reduce((best, i) => Math.abs(wrap(offset(i, q) - mine)) < Math.abs(wrap(offset(best, q) - mine)) ? i : best);
   }
   return -1;
 }

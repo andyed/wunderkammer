@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+Live links gain `arrange=spiral`; a 0.5.1 wall refuses it. The collection
+document is unchanged.
+
+- **Spiral.** A new arrangement in the 3D view: a tunnel into the past. Each
+  value of one facet is an arm of the tunnel wall (the first facet, in facet
+  order, that is not a time and has at most six single values), and each
+  capture day that has items is a ring, the newest at the mouth. The arms
+  turn with depth. A longer break between days is a longer step, by its
+  logarithm, so depth is the order of days and not a time scale. Items with
+  no date stand on a shelf under the mouth. Up, Down, PageUp and PageDown
+  follow an arm through time; Right goes clockwise around a ring
+  and Left anticlockwise. Opening an
+  item remembers where the camera stood, and closing the item puts it back
+  there with the item still selected; moving the camera by hand while the
+  item is open keeps the new place instead. Three mutations
+  (`MUTATION_FILTER='spiral:'`). [TODO.md](TODO.md) lists what the overview
+  and a narrow screen still lack.
+
 ## 0.5.1 — 2026-11-15
 
 The collection document and live links are unchanged. All 531 tests pass, and

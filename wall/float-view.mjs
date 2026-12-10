@@ -21,7 +21,7 @@ import { sourceFor, proxied } from './spatial/spatial-view.mjs';
 import { spriteCovers } from './sprite-covers.mjs';
 import { clipKey } from './context-clusters.mjs';
 import { perf } from './instrument.mjs';
-import { parseFront, isFront, orderValues, isTimeKey, isOrdered, mountainStep } from './float-space.mjs';
+import { parseFront, isFront, orderValues, isTimeKey, isOrdered, mountainStep, spiralStep, SPIRAL_MAX_ARMS } from './float-space.mjs';
 import { ARRANGEMENTS, DEFAULT_ARRANGEMENT, isArrangement, arrange, AXES, AXIS_LABELS, axisDimensions, resolveAxes, validAxes, clipAttributeKeys, attributeAxis, nearestAlong, describeItem } from './float-space.mjs';
 import { DEFAULT_SPHERE, validSphere } from './float-space.mjs';
 import { contained, imageShape, statedAspect } from './float-space.mjs';
@@ -48,7 +48,9 @@ const AXES_DIRECTION = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathU
 const FRONT = new THREE.Vector3(0, 0, 1);
 /** The mountain is seen from its foot, looking up the slope from a little above. */
 const MOUNTAIN_DIRECTION = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(62), 0);
-const fitDirection = arrangement => arrangement === 'az' || arrangement === 'cloud' || arrangement === 'sphere' ? FRONT : arrangement === 'mountain' ? MOUNTAIN_DIRECTION : arrangement === 'axes' ? AXES_DIRECTION : FIT_DIRECTION;
+/** The spiral is seen into its mouth, a little off the axis so the depth reads. */
+const SPIRAL_DIRECTION = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(84), THREE.MathUtils.degToRad(7));
+const fitDirection = arrangement => arrangement === 'spiral' ? SPIRAL_DIRECTION : arrangement === 'az' || arrangement === 'cloud' || arrangement === 'sphere' ? FRONT : arrangement === 'mountain' ? MOUNTAIN_DIRECTION : arrangement === 'axes' ? AXES_DIRECTION : FIT_DIRECTION;
 /** A card lifted off the mountain by the pointer: how far toward the camera and how far up, in its own heights, and how much larger. */
 const STICK_LIFT = 1.6, STICK_SCALE = 1.5, STICK_RISE = 1.1;
 /** The sphere's menus. An opening a link names that is not listed here is added to the menu. */
@@ -202,7 +204,7 @@ export class FloatView {
       this.host.append(this.canvas);
       this.controls = new OrbitControls(this.camera, this.canvas);
       Object.assign(this.controls, { enableDamping: false, zoomToCursor: true, screenSpacePanning: true, rotateSpeed: .6, zoomSpeed: .8, minDistance: 8 });
-      this.controls.addEventListener('change', () => { if (!this.programmatic) { this.tween = null; this.fitted = false; this.cancelHover(); this.interact(); } this.invalidate(); });
+      this.controls.addEventListener('change', () => { if (!this.programmatic) { this.tween = null; this.fitted = false; this.returnPose = null; this.cancelHover(); this.interact(); } this.invalidate(); });
       this.listen(this.canvas, 'pointerdown', e => { this.cancelHover(); this.down = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null; if (this.keyboardSelection) { this.keyboardSelection = false; this.syncCallout(); } });
       this.listen(this.canvas, 'pointerup', e => {
         if (this.down?.id === e.pointerId && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 5) {
@@ -371,7 +373,7 @@ export class FloatView {
     return true;
   }
   resolveAxes() { this.axes = resolveAxes(this.dimensions, this.requestedAxes); this.fillAxisMenus(); }
-  arrangeOptions() { return { axes: this.axes, labelFor: this.callbacks.labelFor, priority: isOrdered(this.arrangement) ? this.cloudPriority() : undefined, sphere: this.sphereOptions() }; }
+  arrangeOptions() { return { axes: this.axes, labelFor: this.callbacks.labelFor, priority: isOrdered(this.arrangement) ? this.cloudPriority() : undefined, sphere: this.sphereOptions(), spiral: { wedge: this.spiralWedge() } }; }
   /** The sphere's facing and opening in force: the defaults unless set. */
   sphereOptions() { return this.sphere ?? DEFAULT_SPHERE; }
   /**
@@ -393,6 +395,23 @@ export class FloatView {
   rotationOf(index) {
     const r = this.layout?.rotations;
     return r ? (this.layoutQ ??= new THREE.Quaternion()).fromArray(r, index * 4) : this.camera.quaternion;
+  }
+  /** The facet whose values are the spiral's arms: the first one, in facet order, that is not a time and has few enough single values. */
+  spiralWedge() {
+    const dim = (this.dimensions || []).find(d => d.group === 'attribute' && d.kind === 'planes' && !isTimeKey(d.id) && (m => m && m.domain.length <= SPIRAL_MAX_ARMS)(this.modelFor(d.id)));
+    return dim?.id || null;
+  }
+  /**
+   * Back to where the camera stood before the first flight to an
+   * item. The selection stays, so its ring marks the item in the wider view.
+   * False when there is nowhere to go back to.
+   */
+  returnFromItem({ animate = true } = {}) {
+    const back = this.returnPose; this.returnPose = null;
+    if (!back || back.arrangement !== this.arrangement || back.layout !== this.layout) return false;
+    this.fitted = back.fitted;
+    this.moveCamera(new THREE.Vector3().fromArray(back.position), new THREE.Vector3().fromArray(back.target), { animate });
+    this.interact(); return true;
   }
   /** Do the cards lie on the arrangement's surface rather than face the camera? */
   oriented() { return !!this.layout?.rotations; }
@@ -555,7 +574,9 @@ export class FloatView {
     const clip = this.clips[index], title = String(clip.title || this.keys[index]);
     // On the mountain an item's place is its row, counted from the front.
     const m = this.layout?.mountain, row = m ? `row ${m.rowOf[index] + 1} of ${m.rows.length}` : '';
-    const where = m ? { short: [row], spoken: `${row}, from the front` }
+    const s = this.layout?.spiral, ring = s && s.ringOf[index] >= 0 ? s.rings[s.ringOf[index]] : null;
+    const arm = ring ? s.arms[s.armOf[index]].value : null, place = s ? [arm, ring ? `${ring.day} · ring ${s.ringOf[index] + 1} of ${s.rings.length}` : 'no date'].filter(Boolean) : null;
+    const where = s ? { short: place, spoken: place.join(', ') } : m ? { short: [row], spoken: `${row}, from the front` }
       : describeItem(clip, this.arrangement, { axes: this.axes, modelFor: id => this.modelFor(id), labelFor: this.callbacks.labelFor });
     this.callout.show(title, where.short.join(' · '));
     this.invalidate();
@@ -593,7 +614,8 @@ export class FloatView {
       this.keyChoose(this.keys[near]); return;
     }
     // The mountain is walked by its rows: sideways along one, and up or away to the row behind.
-    const next = this.layout.mountain
+    const walk = { up: 'away', away: 'away', down: 'toward', toward: 'toward' }[screen] || screen;
+    const next = this.layout.spiral && this.layout.spiral.ringOf[from] >= 0 ? spiralStep(this.layout, from, walk, i => this.inScope[i] === 1) : this.layout.mountain
       ? mountainStep(this.layout, from, { up: 'away', away: 'away', down: 'toward', toward: 'toward' }[screen] || screen, i => this.inScope[i] === 1)
       : (({ k, sign }) => nearestAlong(p, scoped, from, k, sign))(this.screenAxis(screen));
     if (next < 0) { this.announcer.textContent = `No more items ${EDGE_WORDS[screen]}.`; return; }
@@ -616,13 +638,16 @@ export class FloatView {
   /** Fly to an item without opening it (arrow keys, jump). */
   choose(key) {
     if (!this.inScopeKey(key)) return false;
-    this.selection = key;
+    // Walking on from an opened item is a move of the reader's own: closing then stays where the walk went.
+    this.selection = key; this.returnPose = null;
     this.flyTo(key); this.interact(); return true;
   }
   /** Open an item in the detail pane; `fly` also brings the camera to it. */
   open(key, { fly = false } = {}) {
     const index = this.indexOf.get(key); if (index === undefined) return;
     this.selection = key; this.syncCallout(); this.cancelHover();
+    // In the spiral, opening an item remembers where the camera stood; opening another from there keeps the first place.
+    if (fly && this.layout?.spiral && !this.returnPose) this.returnPose = { arrangement: this.arrangement, layout: this.layout, position: this.camera.position.toArray(), target: this.controls.target.toArray(), fitted: this.fitted };
     this.callbacks.onOpen?.(this.clips[index]);
     // After onOpen: the detail pane is now open and its width known, so the
     // flight can land the item beside it rather than under it.
@@ -643,7 +668,10 @@ export class FloatView {
     if (from.lengthSq() < 1e-6) from.copy(FIT_DIRECTION);
     // A sphere's card is seen along its face; from where the camera is, it may be the back.
     // Every card on the mountain is seen from the same side, so stepping row to row moves the camera along the slope.
-    const direction = this.oriented() ? this.approachFor(index) : mountain ? MOUNTAIN_DIRECTION.clone() : from.normalize(), position = centre.clone().addScaledVector(direction, distance), target = centre.clone();
+    // A spiral's card is seen from inside the tunnel, from the mouth side, clear of the rings in front of it.
+    const spiral = this.layout?.spiral && this.layout.spiral.ringOf[index] >= 0, radial = Math.hypot(centre.x, centre.y) || 1;
+    const direction = spiral ? new THREE.Vector3(-centre.x / radial * 0.7, -centre.y / radial * 0.7, 0.72).normalize()
+      : this.oriented() ? this.approachFor(index) : mountain ? MOUNTAIN_DIRECTION.clone() : from.normalize(), position = centre.clone().addScaledVector(direction, distance), target = centre.clone();
     // Land beside the detail pane when it covers part of the stage.
     const obscured = clamp(this.callbacks.obscuredRight?.() || 0, 0, this.width * 0.7);
     if (obscured > 0 && this.width) {
@@ -743,7 +771,7 @@ export class FloatView {
     if (!this.controls || !Number.isFinite(factor) || factor <= 0) return;
     const offset = this.camera.position.clone().sub(this.controls.target);
     offset.setLength(clamp(offset.length() / factor, this.controls.minDistance, this.controls.maxDistance));
-    this.tween = null; this.fitted = false;
+    this.tween = null; this.fitted = false; this.returnPose = null;
     this.setCamera(this.controls.target.clone().add(offset).toArray(), this.controls.target.toArray()); this.interact();
   }
   moveCamera(position, target, { animate = true } = {}) {
@@ -782,13 +810,13 @@ export class FloatView {
     const fly = { w: forward, s: forward.clone().negate(), d: right, a: right.clone().negate(), e: up, q: up.clone().negate() }[key];
     if (fly) {
       // Flight moves the eye and the point it orbits together; it never turns.
-      event.preventDefault(); this.tween = null; this.fitted = false;
+      event.preventDefault(); this.tween = null; this.fitted = false; this.returnPose = null;
       const move = fly.clone().multiplyScalar(speed);
       this.setCamera(this.camera.position.clone().add(move).toArray(), target.clone().add(move).toArray()); this.interact(); return;
     }
     // Shift+arrows orbit; plain arrows move between items (above).
     if (!arrow) return;
-    event.preventDefault(); this.tween = null; this.fitted = false;
+    event.preventDefault(); this.tween = null; this.fitted = false; this.returnPose = null;
     const sphere = new THREE.Spherical().setFromVector3(offset);
     if (key === 'ArrowLeft') sphere.theta -= .1;
     if (key === 'ArrowRight') sphere.theta += .1;
@@ -1194,6 +1222,7 @@ export class FloatView {
       moving: f?.moving || 0, flying: !!this.tween, edge: this.layout?.edge || 0, declumped: this.layout?.declumped || null,
       unplaced: this.layout?.unplaced || 0, labels: this.labels.map(l => l.node.textContent),
       stuck: this.stuck >= 0 ? this.keys[this.stuck] : null, mountain: this.layout?.mountain ? { rows: this.layout.mountain.rows.map(row => row.map(i => this.keys[i])) } : null,
+      spiral: this.layout?.spiral ? { wedge: this.layout.spiral.wedge, arms: this.layout.spiral.arms.map(a => a.value), rings: this.layout.spiral.rings.map(r => r.day), ringOf: byKey(i => this.layout.spiral.ringOf[i]), armOf: byKey(i => this.layout.spiral.armOf[i]), returning: !!this.returnPose } : null,
       sizes: f ? byKey(i => [r(f.sizes[i * 2]), r(f.sizes[i * 2 + 1])]) : {},
       // Each item's image shape as its tile reported it (0 until one has loaded), and the box the arrangement gave its card.
       imageAspect: this.imageAspect ? byKey(i => r(this.imageAspect[i])) : {}, boxes: this.boxes ? byKey(i => [r(this.boxes[i * 2]), r(this.boxes[i * 2 + 1])]) : {},

@@ -595,6 +595,9 @@ function viewNotes() {
       const order = state.float.describeFront();
       name = arrangement === 'cloud' ? 'Cloud' : 'Mountain';
       view = `${name}${lead || order ? ': ' : ''}${[lead, order && (lead ? `each ${order}` : order)].filter(Boolean).join('; ')}`;
+    } else if (arrangement === 'spiral') {
+      const wedge = state.float.layout?.spiral?.wedge;
+      view = `Spiral: ${wedge ? `one arm per ${state.facetLabels[wedge] || wedge} value; ` : ''}one ring per capture day, newest in front`; brief = 'Spiral: arms by category, depth by day'; name = 'Spiral';
     } else if (arrangement === 'sphere') {
       const { facing, cap } = state.float.sphereOptions();
       const shape = facing === 'in' ? `facing in${cap ? `, open ${cap}°` : ''}` : cap ? `open ${cap}°` : '';
@@ -2452,6 +2455,8 @@ function closeDetailNow() {
   state.unresolvedFocus = null; state.detailMedia = null;
   detailPane.close();
   state.selected = null; state.detailReturn = null;
+  // In the spiral, closing the item puts the camera back where it left from.
+  if (state.mode === 'float' && state.float?.arrangement === 'spiral' && !hydrating) state.float.returnFromItem();
   if (recover && !state.spatialOn && !hydrating) viewport.restore(back.camera);
   if (back?.focus?.isConnected && !hydrating) back.focus.focus?.({ preventScroll: true });
   for (const node of state.tileEls.values()) node.classList.remove('selected');
