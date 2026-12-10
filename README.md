@@ -320,6 +320,8 @@ spatial view draws its near tiles from live cards. It needs a Chrome that has
 the API, which stable has from 157. It looks for Chrome Canary, or the binary
 named by `CHROME_CANARY`, and skips when there is none. CI runs the gate.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the rules a change must keep and where help is wanted.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
