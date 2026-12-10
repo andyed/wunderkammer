@@ -257,10 +257,22 @@ collection. The trade-offs, limits and measured numbers are in
 [docs/SPATIAL.md](docs/SPATIAL.md#why-a-hybrid-renderer) and
 [docs/PERF.md](docs/PERF.md).
 
+**The spiral.** One arrangement is a tunnel into the past, after Evgeniy
+Afonin's *Archival Study*: an arm for each value of a facet, a ring for each
+day (or year, or decade) that has items, the newest at the mouth. A flat
+dial of the same spiral stands in the corner, a dot per item: it shows
+where you are in time and what you have opened, a click on a dot flies
+there, and a drag travels through time. Opening an item and closing it puts
+you back where you were.
+`http://localhost:8080/?collection=/examples/psychodeli/collection.json&view=float&arrange=spiral`
+
 **How big a collection.** Wunderkammer is at its best under about 2,000
 items. There, filtering and regrouping the flat wall take under 50 ms and
 zooming out about a quarter of a second, and the floating space's median
-frame at 1,793 items is 8.3 ms (120 fps). The 3D stacks and the floating
+frame at 1,793 items is 8.3 ms (120 fps). The spiral lays 50,000 items out in
+15 ms, and at 1,793 items every step through it and its dial holds the
+display's frame rate with no task over 50 ms
+([measurements](docs/PERF.md#spiral-and-its-dial-2026-12-10)). The 3D stacks and the floating
 space draw from a far atlas of 4,096 tiles, so past 4,096 items the rest get
 no tile. The flat wall still pans smoothly at 10,000, but zooming out takes
 about a second and a filter about a fifth of one. Above about 10,000, split

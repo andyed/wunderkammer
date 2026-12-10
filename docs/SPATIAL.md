@@ -415,6 +415,8 @@ The ViewSpec gains `presentation.mode: 'float'` and
 `float: { version: 1, arrangement, axes?, front?, position, target, fitted, selection }`.
 `front` orders a cloud or a mountain (`arrange=cloud`, `arrange=mountain`; alone it implies the cloud; [SHOTS.md](SHOTS.md#the-cloud-phase-2c)): a dimension id, with a leading `-` for lowest first.
 `arrange=spiral` takes no further keys: the arms are the first facet, in facet order, that is not a time and has at most six single values; the rings are capture days. Opening an item there remembers the camera, and closing the item puts it back; that return is not part of a link.
+The spiral's rings are days, or years, or decades: the finest time any item carries (`spiralTime`).
+Beside the tunnel stands its dial (`wall/spiral-dial.mjs`): the same layout drawn flat, a dot per item, linked both ways. It is overview + detail in Shneiderman's sense: the dial answers "where is everything, and where am I", the tunnel shows the items. The dial is drawn from `layout.positions` alone, so it cannot disagree with the tunnel about where an item is.
 These are validated in `wall/view-schema.mjs`, which the snapshot endpoint
 shares.
 - **Axes state.** `axes` is `{ across?, up?, depth? }`: dimension ids, distinct, each a colour name or a facet key. Any slot left out takes the collection's default. The version stays 1, since links without `axes` mean what they always did.

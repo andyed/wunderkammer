@@ -21,6 +21,7 @@ import { sourceFor, proxied } from './spatial/spatial-view.mjs';
 import { spriteCovers } from './sprite-covers.mjs';
 import { clipKey } from './context-clusters.mjs';
 import { perf } from './instrument.mjs';
+import { SpiralDial } from './spiral-dial.mjs';
 import { parseFront, isFront, orderValues, isTimeKey, isOrdered, mountainStep, spiralStep, SPIRAL_MAX_ARMS } from './float-space.mjs';
 import { ARRANGEMENTS, DEFAULT_ARRANGEMENT, isArrangement, arrange, AXES, AXIS_LABELS, axisDimensions, resolveAxes, validAxes, clipAttributeKeys, attributeAxis, nearestAlong, describeItem } from './float-space.mjs';
 import { DEFAULT_SPHERE, validSphere } from './float-space.mjs';
@@ -53,6 +54,8 @@ const SPIRAL_DIRECTION = new THREE.Vector3().setFromSphericalCoords(1, THREE.Mat
 const fitDirection = arrangement => arrangement === 'spiral' ? SPIRAL_DIRECTION : arrangement === 'az' || arrangement === 'cloud' || arrangement === 'sphere' ? FRONT : arrangement === 'mountain' ? MOUNTAIN_DIRECTION : arrangement === 'axes' ? AXES_DIRECTION : FIT_DIRECTION;
 /** A card lifted off the mountain by the pointer: how far toward the camera and how far up, in its own heights, and how much larger. */
 const STICK_LIFT = 1.6, STICK_SCALE = 1.5, STICK_RISE = 1.1;
+/** A selected card shorter than this on screen, in CSS px, gets the beacon. */
+const BEACON_BELOW = 30;
 /** The sphere's menus. An opening a link names that is not listed here is added to the menu. */
 const FACING_CHOICES = [['out', 'Outward · a globe'], ['in', 'Inward · a bowl']];
 const CAP_CHOICES = [0, 30, 45, 60, 90];
@@ -229,7 +232,19 @@ export class FloatView {
       this.listen(this.canvas, 'webglcontextrestored', () => { this.contextLost = false; this.host.dataset.graphicsState = 'ready'; this.updateStatus(); this.invalidate(); });
       this.host.dataset.graphicsState = 'ready';
     } catch (error) { this.contextLost = true; this.host.dataset.graphicsState = 'unavailable'; this.graphicsError = error.message; }
-    this.host.append(this.overlay, this.callout.node, this.status, this.jump.node, this.toolbar, this.help, this.announcer);
+    // The spiral's flat map (wall/spiral-dial.mjs) and the mark that finds a selected item too small to see.
+    this.visited = [];
+    this.dial = new SpiralDial({
+      onChoose: i => { this.keyboardSelection = false; this.choose(this.keys[i]); },
+      onScrub: (z, angle) => this.scrubTo(z, angle),
+      onHover: i => {
+        const key = i >= 0 ? this.keys[i] : null; if (key === this.hoverKey) return;
+        // Ring the card in the tunnel; the wall's hover preview is for the pointer on the card itself.
+        this.hoverKey = key; this.invalidate();
+      },
+    });
+    this.beacon = element('div', 'float-beacon'); this.beacon.hidden = true; this.beacon.setAttribute('aria-hidden', 'true');
+    this.host.append(this.overlay, this.beacon, this.callout.node, this.status, this.jump.node, this.dial.node, this.toolbar, this.help, this.announcer);
     for (const [axis, select] of this.axisSelects) this.listen(select, 'change', () => { if (this.chooseAxis(axis, select.value)) this.interact(); });
     this.listen(this.facingSelect, 'change', () => { if (this.setSphere({ ...this.sphereOptions(), facing: this.facingSelect.value })) this.interact(); });
     this.listen(this.capSelect, 'change', () => { if (this.setSphere({ ...this.sphereOptions(), cap: Number(this.capSelect.value) })) this.interact(); });
@@ -324,6 +339,7 @@ export class FloatView {
     const opacity = this.field.aOpacity.array, dim = this.dimMode === 'brightness' ? FLOAT_DIM : 0;
     for (let i = 0; i < this.count; i++) opacity[i] = this.inScope[i] && (!this.lit || this.lit.has(this.keys[i])) ? 1 : dim;
     this.field.aOpacity.needsUpdate = true;
+    this.dial.restyle();
   }
   updateScopeNote() {
     const lit = this.lit ? this.keys.filter((key, i) => this.inScope[i] && this.lit.has(key)).length : null;
@@ -412,6 +428,30 @@ export class FloatView {
     this.fitted = back.fitted;
     this.moveCamera(new THREE.Vector3().fromArray(back.position), new THREE.Vector3().fromArray(back.target), { animate });
     this.interact(); return true;
+  }
+  /** Hand the dial the spiral it maps, or nothing in any other arrangement. */
+  syncDialModel() {
+    const s = this.layout?.spiral;
+    if (!s || !this.field) { this.dial.setModel(null); return; }
+    const opacity = this.field.aOpacity.array, armName = a => s.arms[a].value ?? '';
+    this.dial.setModel({
+      spiral: s, count: this.count, positions: this.layout.positions, noun: (this.nouns ?? NEUTRAL_NOUNS).items,
+      colours: this.clips.map(clip => Array.isArray(clip.palette) && /^#[0-9a-f]{6}$/i.test(clip.palette[0]) ? clip.palette[0] : null),
+      bright: i => opacity[i] === 1,
+      describe: i => [String(this.clips[i].title || this.keys[i]), s.ringOf[i] >= 0 ? [armName(s.armOf[i]), s.rings[s.ringOf[i]].day].filter(Boolean).join(' · ') : 'no date'].join(' — '),
+      describeDepth: z => { const near = s.rings.reduce((a, b) => Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a, s.rings[0]); return near ? near.day : ''; },
+    });
+  }
+  /**
+   * Travel the spiral from the dial: stand on the tunnel's axis a little
+   * toward the mouth from depth `z`, and look at the wall at `angle`. A move of
+   * the reader's own, so it is not undone when an open item closes.
+   */
+  scrubTo(z, angle) {
+    const s = this.layout?.spiral; if (!s) return;
+    this.tween = null; this.fitted = false; this.returnPose = null; this.cancelHover();
+    this.setCamera([0, 0, z + s.radius * 0.55], [s.radius * Math.cos(angle), s.radius * Math.sin(angle), z]);
+    this.interact();
   }
   /** Do the cards lie on the arrangement's surface rather than face the camera? */
   oriented() { return !!this.layout?.rotations; }
@@ -537,6 +577,7 @@ export class FloatView {
     }
     // Measured once, now, so Fit can frame each label's own box.
     for (const label of this.labels) { label.width = label.node.offsetWidth; label.height = label.node.offsetHeight; }
+    this.syncDialModel();
     const maxDistance = (this.layout?.bounds.radius || 1000) * 8;
     if (this.controls) this.controls.maxDistance = maxDistance;
     this.camera.far = Math.max(60000, maxDistance * 2); this.camera.updateProjectionMatrix();
@@ -647,6 +688,7 @@ export class FloatView {
     const index = this.indexOf.get(key); if (index === undefined) return;
     this.selection = key; this.syncCallout(); this.cancelHover();
     // In the spiral, opening an item remembers where the camera stood; opening another from there keeps the first place.
+    this.visited = this.visited.filter(k => k !== key).concat(key).slice(-24);
     if (fly && this.layout?.spiral && !this.returnPose) this.returnPose = { arrangement: this.arrangement, layout: this.layout, position: this.camera.position.toArray(), target: this.controls.target.toArray(), fitted: this.fitted };
     this.callbacks.onOpen?.(this.clips[index]);
     // After onOpen: the detail pane is now open and its width known, so the
@@ -741,21 +783,34 @@ export class FloatView {
       const w = label.width || 8 * label.node.textContent.length + 16, h = label.height || 26, [ox, oy] = labelOffset({ ...label, width: w, height: h });
       return [label.point, 2 * ox / this.width, -2 * oy / this.height, w / this.width, h / this.height];
     });
-    const fits = d => {
+    // The spiral is deep along the line of sight, so raising the content into the free band (below) moves its
+    // near end, the mouth, further than its middle. There the test is made on the raised camera itself,
+    // against the band's own top and bottom, not on a centred one.
+    const deep = !!this.layout.spiral && !only, mid = (free.top + free.bottom) / 2;
+    const raised = d => {
       probe.position.copy(c).addScaledVector(direction, d); probe.lookAt(c); probe.updateMatrixWorld(true);
+      const up = new THREE.Vector3().copy(probe.up).applyQuaternion(probe.quaternion), target = c.clone().addScaledVector(up, -mid * d / focal);
+      return { target, position: target.clone().addScaledVector(direction, d) };
+    };
+    const fits = d => {
+      if (deep) { const pose = raised(d); probe.position.copy(pose.position); probe.lookAt(pose.target); }
+      else { probe.position.copy(c).addScaledVector(direction, d); probe.lookAt(c); }
+      probe.updateMatrixWorld(true);
+      const lowest = deep ? free.bottom : -half, highest = deep ? free.top : half, inBand = (ny, hh) => ny + hh <= highest && ny - hh >= lowest;
       const e = probe.matrixWorldInverse.elements;
       const project = (x, y, z) => { const depth = -(e[2] * x + e[6] * y + e[10] * z + e[14]); return [depth, (e[0] * x + e[4] * y + e[8] * z + e[12]) * focal / (depth * probe.aspect), (e[1] * x + e[5] * y + e[9] * z + e[13]) * focal / depth]; };
       return points.every(([x, y, z, hw, hh]) => {
         const [depth, nx, ny] = project(x, y, z); if (depth <= probe.near) return false;
-        return Math.abs(nx) + hw * focal / (depth * probe.aspect) <= 0.94 && Math.abs(ny) + hh * focal / depth <= half;
+        return Math.abs(nx) + hw * focal / (depth * probe.aspect) <= 0.94 && inBand(ny, hh * focal / depth);
       }) && ndc.every(([a, ox, oy, hw, hh]) => {
         const [depth, nx, ny] = project(a.x, a.y, a.z); if (depth <= probe.near) return false;
         // placeLabels keeps a label's width on the stage itself; Fit needs the
         // anchor on screen and the label's rows inside the band.
-        return Math.abs(nx) <= 0.98 && Math.abs(ny + oy) + hh <= half;
+        return Math.abs(nx) <= 0.98 && inBand(ny + oy, hh);
       });
     };
     let lo = 1, hi = radius * 20; for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    if (deep) return raised(hi);
     // Raise the content into the band above the toolbar.
     const shift = (free.top + free.bottom) / 2 * hi / focal;
     const up = new THREE.Vector3().copy(probe.up).applyQuaternion(probe.quaternion);
@@ -1120,11 +1175,34 @@ export class FloatView {
     this.renderer.render(this.scene, this.camera); this.renderCount++;
     done();
     this.placeLabels();
+    this.placeBeacon(ringIndex);
+    if (this.layout?.spiral) this.dial.update({
+      cameraZ: this.camera.position.z, look: [this.controls?.target.x || 0, this.controls?.target.y || 0],
+      selected: this.indexOf.get(this.selection) ?? -1, hovered: this.hoverKey != null ? this.indexOf.get(this.hoverKey) ?? -1 : -1,
+      visited: this.visited.map(key => this.indexOf.get(key) ?? -1),
+    });
+  }
+  /**
+   * The beacon: a bracket around the selected (or hovered) item when its card
+   * is too small on screen for the ring on it to be found. Drawn over
+   * everything, so it also marks an item another card covers.
+   */
+  placeBeacon(index) {
+    const node = this.beacon; let show = false;
+    if (index !== undefined && this.field && this.width) {
+      const c = this.centreOf(index, this.beaconC ??= new THREE.Vector3()), distance = this.camera.position.distanceTo(c);
+      const px = this.field.sizes[index * 2 + 1] / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * distance) * this.height;
+      const n = c.clone().project(this.camera), x = (n.x + 1) / 2 * this.width, y = (1 - n.y) / 2 * this.height;
+      show = n.z > -1 && n.z < 1 && px < BEACON_BELOW && x > 0 && x < this.width && y > 0 && y < this.height;
+      if (show) node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+    }
+    node.hidden = !show;
   }
   placeLabels() {
     const point = new THREE.Vector3(), t = this.toolbar;
-    // The toolbar counts as taken: a label half under it reads as broken.
+    // The toolbar counts as taken: a label half under it reads as broken. So does the dial.
     const occupied = t.offsetWidth ? [{ x: t.offsetLeft + t.offsetWidth / 2, y: t.offsetTop + t.offsetHeight / 2, w: t.offsetWidth / 2, h: t.offsetHeight / 2 }] : [];
+    const dial = this.dial.box(this.host); if (dial) occupied.push(dial);
     this.placeCallout(occupied, t);
     for (const label of this.labels) {
       const { point: anchor, node } = label;
@@ -1222,6 +1300,8 @@ export class FloatView {
       moving: f?.moving || 0, flying: !!this.tween, edge: this.layout?.edge || 0, declumped: this.layout?.declumped || null,
       unplaced: this.layout?.unplaced || 0, labels: this.labels.map(l => l.node.textContent),
       stuck: this.stuck >= 0 ? this.keys[this.stuck] : null, mountain: this.layout?.mountain ? { rows: this.layout.mountain.rows.map(row => row.map(i => this.keys[i])) } : null,
+      dial: this.layout?.spiral && !this.dial.node.hidden ? { ...this.dial.state, caption: this.dial.caption.textContent, dots: this.keys.map((key, i) => this.dial.clientPoint(i).map(Math.round)) } : null,
+      beacon: this.beacon.hidden ? null : this.beacon.style.transform, visited: this.visited.slice(),
       spiral: this.layout?.spiral ? { wedge: this.layout.spiral.wedge, arms: this.layout.spiral.arms.map(a => a.value), rings: this.layout.spiral.rings.map(r => r.day), ringOf: byKey(i => this.layout.spiral.ringOf[i]), armOf: byKey(i => this.layout.spiral.armOf[i]), returning: !!this.returnPose } : null,
       sizes: f ? byKey(i => [r(f.sizes[i * 2]), r(f.sizes[i * 2 + 1])]) : {},
       // Each item's image shape as its tile reported it (0 until one has loaded), and the box the arrangement gave its card.

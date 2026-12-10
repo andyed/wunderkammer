@@ -1,25 +1,36 @@
 # TODO
 
-- **Spiral arrangement: the overview and narrow screens.** `arrange=spiral`
-  (see the changelog) follows [*Archival Study*](https://www.instagram.com/p/Dc8aszmsFDf/) by Evgeniy Afonin
+- **Spiral arrangement: what is still open.** `arrange=spiral` and its dial
+  (see the changelog) follow [*Archival Study*](https://www.instagram.com/p/Dc8aszmsFDf/) by Evgeniy Afonin
   (@netzzy on Instagram, afonin.media; [reposted on X by
   @genmediaclub](https://x.com/genmediaclub/status/2128566377468285225/video/1),
   FSA/OWI photographs, Library of Congress). Checked on the bundled
-  Psychodeli collection (301 items, three `kaleido` arms, 45 day rings):
-  picking an item and closing it returns the camera exactly, from the
-  overview, from inside the tunnel and by keyboard. Still open:
-  - **The overview hides items and arms.** From the mouth, near rings cover
-    far ones: a click on an item's centre lands on that item for 136 of 301,
-    and 16 of the 45 rings are wholly covered. The arms overlap into one
-    pinwheel, so a category cannot be told apart by eye, and after Fit the
-    selected item is about 15 px tall with a ring too faint to find.
-  - **One arm label can go missing** in the desktop overview
-    ("kaleido · 94"); cause not looked into.
+  Psychodeli collection (301 items, three `kaleido` arms, 45 day rings) and
+  a 1,793-album music library (three arms, 65 year rings, 275 albums with no
+  year on the shelf).
   - **A narrow viewport is not usable.** At 390 px the facet rail stays open,
-    the stage is about 170 px wide and items are 6 px tall.
+    the stage is about 170 px wide and items are 6 px tall. The dial shrinks
+    to 132 px there and has not been tried by touch.
+  - **The dial does not name its arms.** Pointing at a dot names its arm
+    under the dial; nothing on the dial itself says which band is which.
+  - **The dial is a pointer's tool.** The keyboard walks the tunnel and is
+    told the arm, ring and date at each step; it cannot scrub. Nobody has
+    used the dial with a screen reader.
+  - **In the tunnel the overview still hides cards.** From the mouth a click
+    on a card's centre reaches that card for 136 of 301; the dial reaches
+    all of them, the tunnel does not.
+  - **No one but the author has used it.** That it keeps a person's place is
+    shown by tests of the page, not by anyone's experience of it.
   - **Not yet exercised:** the no-date shelf in a browser (unit-tested only),
-    the same journey on the flat wall for comparison, a wedge facet chosen by
+    the same journey on the flat wall for comparison, an arm facet chosen by
     the reader, and a 3D camera path for the Tour, which is flat-only.
+  - **Found while measuring, not the spiral's:** for about two seconds after
+    a scope change in the 3D view the page lays out some 120 times a second
+    with nothing drawn (`float idle 2s before the spiral` in
+    `scripts/perf.mjs`); and a full `--scenario float` session on the music
+    library now retains 2,943 nodes against a budget of 2,000, though the
+    spiral steps repeated four times retain nothing more
+    (`scripts/perf-retain.mjs`). See `docs/PERF.md`.
 
 - **Live HTML design workbench (specified; not implemented).** Start with the
   two-application capability spike in [the spec](docs/LIVE_HTML_WORKBENCH.md),

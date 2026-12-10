@@ -793,6 +793,25 @@ const DAY = /^\d{4}-\d{2}-\d{2}/;
 /** An item's calendar day, as written: no timezone arithmetic, since many capture stamps carry no offset. */
 export const calendarDay = clip => { const m = DAY.exec(String(clip?.captured || '')); return m ? m[0] : null; };
 const dayNumber = day => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / 864e5;
+const YEAR = /^\d{4}$/, DECADE = /^(\d{3})0s?$/;
+/**
+ * The spiral's unit of time for a collection: the finest one any item
+ * carries, of capture day, `props.year` and `props.decade`. One unit for the
+ * whole spiral, so a ring always means the same span; an item without it goes
+ * to the shelf, even when it carries a coarser one. `ring(clip)` is the ring's
+ * name as written ("2025-12-23", "1994", "1990s") or null, and `ordinal` puts
+ * the names on a line so a longer break can be a longer step. Null when the
+ * collection carries no time at all.
+ */
+export function spiralTime(clips) {
+  const prop = (clip, key) => { const v = clip?.props?.[key], s = Array.isArray(v) ? (v.length === 1 ? v[0] : null) : v; return s == null ? '' : String(s).trim(); };
+  const units = [
+    { unit: 'day', ring: calendarDay, ordinal: dayNumber },
+    { unit: 'year', ring: clip => YEAR.test(prop(clip, 'year')) ? prop(clip, 'year') : null, ordinal: Number },
+    { unit: 'decade', ring: clip => { const m = DECADE.exec(prop(clip, 'decade')); return m ? `${m[1]}0s` : null; }, ordinal: name => parseInt(name, 10) / 10 },
+  ];
+  return units.find(u => clips.some(clip => u.ring(clip))) || null;
+}
 /**
  * Spiral: a tunnel into the past, after *Archival Study* by Evgeniy Afonin
  * (@netzzy on Instagram, afonin.media): https://www.instagram.com/p/Dc8aszmsFDf/
@@ -803,8 +822,9 @@ const dayNumber = day => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.s
  * wedge for each subject category, and sets undated items apart. The tunnel
  * with a wedge per category is theirs; the day rings, the twist and the
  * stepping below are this project's. Each value of one facet (`spiral.wedge`)
- * is an arm, an angular wedge of the tunnel wall; each calendar day that has
- * items is a ring, the newest at the mouth (z = 0) and older rings behind.
+ * is an arm, an angular wedge of the tunnel wall; each day that has items is
+ * a ring (each year, or each decade, where the collection carries no finer
+ * time: `spiralTime`), the newest at the mouth (z = 0) and older rings behind.
  * The arms turn slowly with depth, so from the mouth they read as a pinwheel.
  * A longer break between days is a longer step, by its logarithm: depth is the
  * order of days with breaks marked, not a linear time scale.
@@ -822,11 +842,12 @@ function arrangeSpiral(clips, positions, sizes, edge, options = {}, labelFor) {
   const none = values.length ? clips.some(c => valueOf(c) == null) : true;
   const arms = values.map(value => ({ value, count: 0 })); if (none) arms.push({ value: null, count: 0 });
   const armIndex = new Map(values.map((v, a) => [v, a])), A = arms.length;
-  const days = [...new Set(clips.map(calendarDay).filter(Boolean))].sort().reverse();
+  const time = spiralTime(clips), ringOfClip = clip => time ? time.ring(clip) : null;
+  const days = [...new Set(clips.map(ringOfClip).filter(Boolean))].sort().reverse();
   const step = edge * 0.55, rings = [];
   let z = 0;
   days.forEach((day, j) => {
-    if (j) z -= step * (1 + Math.min(2, Math.log2(Math.max(1, dayNumber(days[j - 1]) - dayNumber(day))) / 2));
+    if (j) z -= step * (1 + Math.min(2, Math.log2(Math.max(1, time.ordinal(days[j - 1]) - time.ordinal(day))) / 2));
     rings.push({ day, z, turn: 0 });
   });
   const depth = Math.max(1, -z);
@@ -834,7 +855,7 @@ function arrangeSpiral(clips, positions, sizes, edge, options = {}, labelFor) {
   const ringIndex = new Map(days.map((d, j) => [d, j])), ringOf = new Int32Array(n).fill(-1), armOf = new Int32Array(n).fill(-1);
   const members = rings.map(() => arms.map(() => [])), shelf = [];
   for (let i = 0; i < n; i++) {
-    const day = calendarDay(clips[i]); if (!day) { shelf.push(i); continue; }
+    const day = ringOfClip(clips[i]); if (!day) { shelf.push(i); continue; }
     const a = armIndex.get(valueOf(clips[i])) ?? A - 1, r = ringIndex.get(day);
     ringOf[i] = r; armOf[i] = a; arms[a].count++; members[r][a].push(i);
   }
@@ -858,11 +879,13 @@ function arrangeSpiral(clips, positions, sizes, edge, options = {}, labelFor) {
     // A spine under each arm, ring to ring, so an arm can be followed with the eye.
     for (let r = 1; r < rings.length; r++) guides.push([at(radius - edge * 0.75, centre(a, rings[r - 1].turn), rings[r - 1].z), at(radius - edge * 0.75, centre(a, rings[r].turn), rings[r].z)]);
   });
-  // A month's name at its newest ring, in the gap before the first arm.
-  let month = '';
+  // A span's name at its newest ring, in the gap before the first arm: a month over days, a decade over years, each decade by itself.
+  const spanOf = { day: name => name.slice(0, 7), year: name => name.slice(0, 3), decade: name => name }[time?.unit];
+  const spanText = { day: key => `${MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`, year: key => `${key}0s`, decade: key => key }[time?.unit];
+  let span0 = '';
   rings.forEach(ring => {
-    const key = ring.day.slice(0, 7); if (key === month) return; month = key;
-    labels.push({ text: `${MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`, kind: 'tick', point: at(radius + edge * 0.4, centre(0, ring.turn) + span / 2, ring.z) });
+    const key = spanOf(ring.day); if (key === span0) return; span0 = key;
+    labels.push({ text: spanText(key), kind: 'tick', point: at(radius + edge * 0.4, centre(0, ring.turn) + span / 2, ring.z) });
   });
   if (shelf.length) {
     const across = Math.max(1, Math.min(shelf.length, Math.floor(radius * 2 / pitch))), top = -(radius + edge * 3);
@@ -871,7 +894,7 @@ function arrangeSpiral(clips, positions, sizes, edge, options = {}, labelFor) {
   }
   return { arrangement: 'spiral', edge, stretch: 1, positions, exact: positions.slice(), sizes, order, labels, guides, unplaced: shelf.length,
     declumped: { moved: 0, maxShift: 0, meanShift: 0 },
-    spiral: { wedge, arms, rings, ringOf, armOf, members, radius, step, shelf }, bounds: boundsOf(positions, sizes, n) };
+    spiral: { wedge, unit: time?.unit || null, arms, rings, ringOf, armOf, members, radius, step, shelf }, bounds: boundsOf(positions, sizes, n) };
 }
 /**
  * One step on the spiral from item `from`: 'away' to the same arm's next

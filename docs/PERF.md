@@ -1,5 +1,9 @@
 # Performance: the envelope, the pass, and where the hybrid earns its keep
 
+Status, 2026-12-10: the spiral and its dial are measured below, with budgets,
+a layout timing by collection size and a retention check; two findings from
+that measuring that are not the spiral's are recorded with it.
+
 Status, 2026-10-13: an instrumentation suite (in-app probe, scenario harness,
 budgets, scale sweep) and the first audit against it are below, preceded by
 the fixes for the audit's first finding (the overview flush) and eighth
@@ -10,6 +14,97 @@ Status, 2026-09-20: the six spatial interaction directions are implemented;
 uniformly smooth dense transitions are not established. Stable reader geometry,
 reversible approach/return, bounded animation and image queues, and the flat
 overview picture are described in [SMOOTH_SPATIAL.md](SMOOTH_SPATIAL.md).
+
+## Spiral and its dial (2026-12-10)
+
+Setup: Apple M3 Max, Chrome 159, 1440×900 at 2×, headless Chrome drawing on
+the GPU (`ANGLE Metal Renderer: Apple M3 Max`, which every run now prints),
+three runs per collection, medians. Headless frames are capped at 60 Hz, so
+16.7 ms is the floor here; the 120 Hz numbers in the next section were taken
+in a headed window and are not comparable.
+
+```bash
+node scripts/perf.mjs --url <instance> --scenario float --chrome --gpu --runs 3 --check
+node scripts/perf-layout.mjs
+node scripts/perf-retain.mjs --url <instance> --chrome
+```
+
+- **301 items:** the Psychodeli example, served statically. Three arms
+  (`kaleido`), 45 rings by day, nothing on the shelf. It holds playing video
+  loops, so it renders every frame in any arrangement, idle included.
+- **1,793 items:** a local music library through `serve.mjs`. Three arms
+  (visual detail), 65 rings by year, 275 albums with no year on the shelf.
+
+Each row has two measures, as in the section below. **Frame** is the
+interval between animation frames. **Work** is the view's own time per
+render (billboard, tier pass, draw submission, and now the dial and beacon).
+
+| Scenario | 301: frame p95 / max (ms) | 301: work p95 / max | 1,793: frame p95 / max (ms) | 1,793: work p95 / max |
+|---|---|---|---|---|
+| Arrange, OKLab → Spiral | 16.7 / 33.3 | 1.1 / 2.3 | 16.8 / 16.8 | 1.2 / 3.4 |
+| Walk an arm, 8 steps (↑, then PageUp ×7) | 16.8 / 16.8 | 1.2 / 1.9 | 16.7 / 16.8 | 1.1 / 2.1 |
+| Open an item and return (Enter, Escape) | 16.8 / 33.4 | 1.0 / 1.3 | 16.7 / 16.8 | 1.1 / 1.5 |
+| Dial scrub, 40 pointer moves | 16.8 / 16.8 | 1.4 / 2.0 | 16.8 / 16.8 | 1.3 / 1.7 |
+| Dial click, fly to a dot | 16.7 / 16.8 | 1.4 / 1.5 | 16.7 / 16.8 | 0.9 / 0.9 |
+| Dial hover, 40 pointer moves | 16.7 / 16.8 | 0.9 / 1.2 | 16.8 / 16.8 | 1.0 / 1.1 |
+| Idle, 2 s | 16.7 / 16.8 | 1.5 / 1.9 (121 renders: video loops) | 16.7 / 16.8 | no renders |
+
+For comparison, in the same runs: orbit in OKLab, work p95 1.5 ms at 301 and
+0.9 ms at 1,793. The spiral and its dial cost about what any other
+arrangement costs.
+
+- **No task over 50 ms** in any spiral row, at either size. Input to next
+  paint was 16–32 ms.
+- **One frame over 33 ms** at 301 items, in the arrangement change and in
+  open-and-return (median of three runs: 1 frame each); none at 1,793.
+- **Budgets.** `perf-budgets.json` holds the seven spiral rows: work p95
+  ≤ 4 ms, longest task ≤ 50 ms, and frame p95 ≤ 16.7 ms with no frame over
+  33 ms in a headed run. On both collections every spiral budget that a
+  headless run can speak to passes (17 of 17 at 1,793 items). Idle renders
+  are not budgeted at zero, because a collection with video loops renders
+  every frame by design.
+
+**Layout by collection size.** `arrange()` alone, in Node 26, median of 7:
+
+| Items | OKLab | OKLCH | HSL | A–Z | Axes | Cloud | Sphere | Mountain | Spiral |
+|---|---|---|---|---|---|---|---|---|---|
+| 300 | 4.5 | 3.4 | 3.5 | 0.3 | 5.7 | 0.1 | 0.6 | 0.1 | 0.4 |
+| 2,000 | 26.9 | 22.8 | 23.8 | 1.2 | 39.1 | 0.5 | 3.6 | 0.6 | 1.7 |
+| 10,000 | 144.8 | 136.3 | 127.7 | 5.6 | 190.2 | 1.8 | 17.9 | 1.8 | 3.9 |
+| 50,000 | 879.3 | 781.5 | 763.0 | 26.5 | 1,368.0 | 5.8 | 99.8 | 9.3 | 14.9 |
+
+Milliseconds. The spiral sorts and places; it does not declump. The colour
+arrangements and Axes do, and at 10,000 items their layout alone is over a
+tenth of a second, which is the first number here anyone had for them.
+
+**Retention.** `perf-retain.mjs` runs the whole spiral journey four times in
+one page and reads Chrome's counters after a forced collection each round.
+
+| Collection | Round 1 → 4: nodes | listeners | heap |
+|---|---|---|---|
+| 301 items | 3,679 → 3,684 | 2,076 → 2,080 | 9.2 → 9.4 MB |
+| 1,793 items | 14,617 → 14,590 | 10,230 → 10,232 | 13.9 → 14.4 MB |
+
+It passes its limits (50 nodes, 10 listeners, 2 MB) on both.
+
+**Two findings that are not the spiral's.**
+
+- **Layouts with nothing drawn, after a scope change.** The first spiral
+  idle row on the music library showed 204 layouts and 102 style recalcs in
+  two idle seconds, with no renders. A control row was added just before the
+  spiral's rows (`float idle 2s before the spiral`, still in OKLab): it
+  takes the 239 layouts, and the spiral's idle row then shows none. The work
+  follows the scope-on and scope-off rows and lasts about two seconds. A
+  spiral reached without a scope change is silent: 0 layouts, 0 style
+  recalcs and 0 renders with the pointer away, resting on a card, with the
+  keyboard callout showing, and after Fit. Cause not looked into.
+- **`session retained` now fails at 1,793 items.** The float session is
+  eight rows longer, and it ends holding 2,943 nodes more than after boot,
+  against a budget of 2,000. `main`'s shorter session holds 1,387, and this
+  branch's code run through `main`'s session holds 1,404, so the code is not
+  what grew. Walking the same steps by hand held about 150 more, and four
+  repeats held nothing more. Which row accounts for the rest is not known.
+  The budget is left failing, as a work item.
 
 ## Floating space (2026-10-18)
 
